@@ -1,0 +1,20 @@
+[package]
+name = "nrb-qltk"
+version = "1.0.0"
+edition = "2021"
+
+[[bin]]
+name = "ModX_HTeam_AutoUocNRB"
+path = "src/main.rs"
+
+[dependencies]
+nrb-plugin = { path = "../crates/nrb-plugin" }
+nro-state = { path = "../../nro-client-rs/crates/nro-state" }
+nro-modkit = { path = "../../nro-client-rs/crates/nro-modkit" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+rand = { workspace = true }
+aes-gcm = { workspace = true }
+base64 = { workspace = true }
+sha2 = { workspace = true }

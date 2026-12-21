@@ -1,0 +1,12 @@
+target/
+dist/
+tmp/
+game/
+data/nrb_state.json
+data/nrb_state.json.bak
+data/nrb_state.json.tmp
+data/.vault.key
+*.exe
+*.zip
+*.log
+*.pdb

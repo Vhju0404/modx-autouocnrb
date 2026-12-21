@@ -1,0 +1,20 @@
+[package]
+name = "nrb-client"
+version = "1.0.0"
+edition = "2021"
+
+[[bin]]
+name = "nro-nrb-client"
+path = "src/main.rs"
+
+[dependencies]
+cs-rt = { path = "../../../nro-client-rs/crates/cs-rt" }
+nro-game = { path = "../../../nro-client-rs/crates/nro-game" }
+nrb-plugin = { path = "../../crates/nrb-plugin" }
+nro-proto = { path = "../../../nro-client-rs/crates/nro-proto" }
+nro-state = { path = "../../../nro-client-rs/crates/nro-state" }
+nro-modkit = { path = "../../../nro-client-rs/crates/nro-modkit" }
+nro-world = { path = "../../../nro-client-rs/crates/nro-world" }
+nro-core = { path = "../../../nro-client-rs/crates/nro-core" }
+nro-render = { path = "../../../nro-client-rs/crates/nro-render" }
+serde_json = { workspace = true }

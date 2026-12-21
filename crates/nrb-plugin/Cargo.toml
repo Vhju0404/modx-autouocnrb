@@ -1,0 +1,12 @@
+[package]
+name = "nrb-plugin"
+version = "1.0.0"
+edition = "2021"
+
+[dependencies]
+nro-proto = { path = "../../../nro-client-rs/crates/nro-proto" }
+nro-state = { path = "../../../nro-client-rs/crates/nro-state" }
+nro-modkit = { path = "../../../nro-client-rs/crates/nro-modkit" }
+nro-world = { path = "../../../nro-client-rs/crates/nro-world" }
+serde = { workspace = true }
+serde_json = { workspace = true }
