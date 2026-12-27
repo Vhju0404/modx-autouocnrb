@@ -53,7 +53,7 @@ pub fn dispatch_api(
                     "httpPort": mgr.http_port,
                     "hubPort": mgr.hub_port,
                     "today": current_date_ymd(),
-                    "version": "1.0.0"
+                    "version": "1.1.0"
                 }
             }))
         }
@@ -294,10 +294,13 @@ fn handle_save_settings(mgr: &Arc<AppManager>, body: &[u8]) -> (u16, String) {
     };
     s.max_threads = s.max_threads.clamp(1, 200);
     s.stagger_ms = s.stagger_ms.clamp(100, 15_000);
+    s.captcha_url = crate::captcha::effective_url(&s.captcha_url);
+    s.captcha_api_key = s.captcha_api_key.trim().to_string();
     if let Ok(mut g) = mgr.inner.lock() {
         g.data.settings = s;
     }
     let _ = mgr.save_current();
+    mgr.retry_pending_captchas();
     ok(json!({"ok": true}))
 }
 

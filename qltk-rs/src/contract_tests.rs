@@ -171,6 +171,30 @@ fn api_contract_import_edit_config_batch_proxy_and_history_csv() {
     assert_eq!(nrb["storeIds"], serde_json::json!([457]));
     assert_eq!(nrb["dropIds"], serde_json::json!([220, 221]));
 
+    // Wish 7 roundtrip contract across HTTP API + NrbConfig normalization
+    let body_w7 = serde_json::json!({
+        "ids": [acc_id],
+        "nrb": {
+            "enabled": true,
+            "wishMode": 7,
+            "wish7StopPowerB": 45,
+            "preferWish6": false
+        },
+        "targetFps": 30,
+        "gameSpeed": 1.0
+    })
+    .to_string();
+    let (cw7, _) = dispatch_api(&mgr, "POST", "/api/accounts/config", "", body_w7.as_bytes());
+    assert_eq!(cw7, 200);
+    let (_, rw7) = dispatch_api(&mgr, "GET", "/api/state", "", b"");
+    let vw7: serde_json::Value = serde_json::from_str(&rw7).unwrap();
+    assert_eq!(vw7["accounts"][0]["nrb"]["wishMode"], 7);
+    assert_eq!(vw7["accounts"][0]["nrb"]["wish7StopPowerB"], 45);
+    assert_eq!(
+        crate::gui::format_wish_short(&mgr.snapshot_accounts()[0].nrb),
+        "Ước 7: Giảm 200tr SM (<= 45 tỉ)"
+    );
+
     // Proxy import + even assign
     let (cp, _) = dispatch_api(
         &mgr,

@@ -257,13 +257,20 @@ struct SetDlgCtx<'a> {
     ed_h: isize,
     chk_close: isize,
     ed_assets: isize,
+    chk_cap: isize,
+    ed_cap_url: isize,
+    ed_cap_key: isize,
 }
 
 pub unsafe fn show_settings_dialog(parent: isize, mgr: &Arc<AppManager>, theme: &GuiTheme) {
-    let mut ctx = SetDlgCtx { mgr, theme, ed_thr: 0, ed_stag: 0, cb_mode: 0, ed_w: 0, ed_h: 0, chk_close: 0, ed_assets: 0 };
+    let mut ctx = SetDlgCtx {
+        mgr, theme,
+        ed_thr: 0, ed_stag: 0, cb_mode: 0, ed_w: 0, ed_h: 0,
+        chk_close: 0, ed_assets: 0, chk_cap: 0, ed_cap_url: 0, ed_cap_key: 0,
+    };
     run_modal_window(
-        parent, "ModX_NRB_DlgSet", "Cài Đặt Chung & Tối Ưu VPS",
-        500, 355, set_dlg_proc, &mut ctx as *mut SetDlgCtx as isize, theme.br_bg,
+        parent, "ModX_NRB_DlgSet", "Cài Đặt Chung, Captcha AI & Tối Ưu VPS",
+        500, 495, set_dlg_proc, &mut ctx as *mut SetDlgCtx as isize, theme.br_bg,
     );
 }
 
@@ -300,8 +307,19 @@ unsafe extern "system" fn set_dlg_proc(hwnd: isize, msg: u32, wp: usize, lp: isi
             create_ctrl(hwnd, "STATIC", "Thư mục Assets game tùy chọn (để trống = tự tìm data/shared):", SS_LEFT, 0, 16, 222, 450, 20, 0, fb);
             ctx.ed_assets = create_ctrl(hwnd, "EDIT", &st.assets_dir, ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, 16, 244, 450, 25, 0, ctx.theme.font_mono);
 
-            create_ctrl(hwnd, "BUTTON", "Lưu Cài Đặt", BS_DEFPUSHBUTTON | WS_TABSTOP, 0, 266, 282, 110, 29, 5001, fb);
-            create_ctrl(hwnd, "BUTTON", "Hủy", BS_PUSHBUTTON | WS_TABSTOP, 0, 384, 282, 82, 29, 5002, f);
+            ctx.chk_cap = create_ctrl(hwnd, "BUTTON", "Tự động giải Captcha AI (Công Nghệ Mới · antibug.online)", BS_AUTOCHECKBOX | WS_TABSTOP, 0, 16, 280, 440, 22, 0, fb);
+            set_checked(ctx.chk_cap, st.captcha_auto_solve);
+
+            create_ctrl(hwnd, "STATIC", "URL API giải Captcha:", SS_LEFT, 0, 16, 308, 450, 20, 0, fb);
+            let cap_url = crate::captcha::effective_url(&st.captcha_url);
+            ctx.ed_cap_url = create_ctrl(hwnd, "EDIT", &cap_url, ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, 16, 330, 450, 25, 0, ctx.theme.font_mono);
+
+            create_ctrl(hwnd, "STATIC", "API Key Captcha (lấy miễn phí tại antibug.online):", SS_LEFT, 0, 16, 362, 450, 20, 0, fb);
+            ctx.ed_cap_key = create_ctrl(hwnd, "EDIT", &st.captcha_api_key, ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, 16, 384, 330, 25, 0, ctx.theme.font_mono);
+            create_ctrl(hwnd, "BUTTON", "Kiểm Tra Key", BS_PUSHBUTTON | WS_TABSTOP, 0, 354, 383, 112, 27, 5003, f);
+
+            create_ctrl(hwnd, "BUTTON", "Lưu Cài Đặt", BS_DEFPUSHBUTTON | WS_TABSTOP, 0, 266, 422, 110, 29, 5001, fb);
+            create_ctrl(hwnd, "BUTTON", "Hủy", BS_PUSHBUTTON | WS_TABSTOP, 0, 384, 422, 82, 29, 5002, f);
             return 0;
         }
         WM_CTLCOLORSTATIC => {
@@ -317,7 +335,19 @@ unsafe extern "system" fn set_dlg_proc(hwnd: isize, msg: u32, wp: usize, lp: isi
             let ptr = GetWindowLongPtrW(hwnd, -21);
             if ptr != 0 {
                 let ctx = &*(ptr as *const SetDlgCtx);
-                if id == 5001 {
+                if id == 5003 {
+                    let u = get_text(ctx.ed_cap_url);
+                    let k = get_text(ctx.ed_cap_key);
+                    let res = ctx.mgr.check_captcha_key(&u, &k);
+                    let icon = if res.alive { MB_ICONINFO } else { MB_ICONERROR };
+                    let title = if res.alive { "API Key Hoạt Động Tốt" } else { "Kiểm Tra API Key" };
+                    let detail = if res.detail.is_empty() {
+                        res.message
+                    } else {
+                        format!("{}\n{}", res.message, res.detail)
+                    };
+                    msg_box(hwnd, title, &detail, MB_OK | icon);
+                } else if id == 5001 {
                     if let Ok(mut g) = ctx.mgr.inner.lock() {
                         g.data.settings.max_threads = get_text(ctx.ed_thr).trim().parse::<usize>().unwrap_or(5).clamp(1, 200);
                         g.data.settings.stagger_ms = get_text(ctx.ed_stag).trim().parse::<u64>().unwrap_or(800).clamp(100, 15_000);
@@ -326,8 +356,12 @@ unsafe extern "system" fn set_dlg_proc(hwnd: isize, msg: u32, wp: usize, lp: isi
                         g.data.settings.tab_height = get_text(ctx.ed_h).trim().parse::<i32>().unwrap_or(320).clamp(240, 1080);
                         g.data.settings.auto_close_on_done = is_checked(ctx.chk_close);
                         g.data.settings.assets_dir = get_text(ctx.ed_assets).trim().to_string();
+                        g.data.settings.captcha_auto_solve = is_checked(ctx.chk_cap);
+                        g.data.settings.captcha_url = crate::captcha::effective_url(&get_text(ctx.ed_cap_url));
+                        g.data.settings.captcha_api_key = get_text(ctx.ed_cap_key).trim().to_string();
                     }
                     let _ = ctx.mgr.save_current();
+                    ctx.mgr.retry_pending_captchas();
                     DestroyWindow(hwnd);
                     PostMessageW(0, WM_USER + 99, 0, 0);
                 } else if id == 5002 {

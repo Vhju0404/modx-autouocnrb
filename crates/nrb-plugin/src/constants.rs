@@ -4,6 +4,8 @@
 pub const MAP_KAME: u16 = 5;
 pub const NPC_CHEST: i8 = 3;
 pub const NPC_URON: i8 = 16;
+/// Live-verified Ice Dragon (`Rồng Băng`) menu NPC ID from TeaMobi `SV1`.
+pub const NPC_ICE_DRAGON: i16 = 27;
 
 pub const ITEM_NRB_POUCH: i16 = 1958;
 pub const NRB_STAR_IDS: [i16; 7] = [925, 926, 927, 928, 929, 930, 931];
@@ -23,6 +25,9 @@ pub const DAILY_MAX_WISHES: u32 = 30;
 pub const WISH_COOLDOWN_MS: i64 = 300_000;
 pub const WISH6_MIN_COUNT: u32 = 20;
 pub const WISH6_MIN_POWER: i64 = 60_000_000_000;
+/// Live-verified Wish 7 requirement (`SV1`): "Giảm 200 triệu sức mạnh bản thân (yêu cầu trên 40 tỷ sức mạnh)."
+pub const WISH7_MIN_POWER: i64 = 40_000_000_000;
+pub const WISH7_POWER_DELTA: i64 = 200_000_000;
 pub const LANDING_SETTLE_MS: i64 = 2_400;
 pub const ZONE_RETRY_GAP_MS: i64 = 4_500;
 pub const DONE_GRACE_MS: i64 = 1_500;

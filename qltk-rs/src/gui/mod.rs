@@ -20,8 +20,7 @@ use crate::win32::{
 #[cfg(windows)]
 use crate::win32_gui::{
     make_font, rgb, CreateSolidBrush, DeleteObject, EnableWindow, GetSystemMetrics, LoadCursorW,
-    SetWindowLongPtrW, WS_CAPTION, WS_CLIPCHILDREN, WS_EX_DLGMODALFRAME, WS_POPUP, WS_SYSMENU,
-    WS_VISIBLE,
+    SetWindowLongPtrW, WS_CAPTION, WS_EX_DLGMODALFRAME, WS_POPUP, WS_SYSMENU, WS_VISIBLE,
 };
 
 pub struct GuiTheme {
@@ -121,7 +120,7 @@ pub unsafe fn run_modal_window(
         WS_EX_DLGMODALFRAME,
         cls_w.as_ptr(),
         title_w.as_ptr(),
-        WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN | WS_VISIBLE,
+        WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
         x, y, w, h,
         parent,
         0,
@@ -202,6 +201,13 @@ pub fn format_wish_short(nrb: &NrbConfig) -> String {
         3 => "Ước 3: CT Siêu Thần (90d)".into(),
         4 => "Ước 4: Black Gohan Rose (90d)".into(),
         5 => "Ước 5: Đeo lưng Kẹo Noel".into(),
+        7 => {
+            if nrb.wish7_stop_power_b > 0 {
+                format!("Ước 7: Giảm 200tr SM (<= {} tỉ)", nrb.wish7_stop_power_b)
+            } else {
+                "Ước 7: Giảm 200tr SM (> 40 tỉ)".into()
+            }
+        }
         _ => "Ước 3: CT Siêu Thần (90d)".into(),
     }
 }

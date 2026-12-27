@@ -32,10 +32,10 @@ copy /Y "target\release\nro-nrb-client.exe" "game\nro-nrb-client.exe" >nul
 if exist "..\auto-win-dt\data\shared\vj^n^ritem1.rs" (
     copy /Y "..\auto-win-dt\data\shared\vj^n^ritem1.rs" "data\shared\vj^n^ritem1.rs" >nul
 )
-if exist "..\nro-client-v250-base\assets\files" (
-    robocopy "..\nro-client-v250-base\assets" "game\assets" /E /NFL /NDL /NJH /NJS /NC /NS /XO >nul
+if exist "..\Client-Game nro\nro-client-v250-base\assets\files" (
+    robocopy "..\Client-Game nro\nro-client-v250-base\assets" "game\assets" /E /NFL /NDL /NJH /NJS /NC /NS /XO >nul
     if errorlevel 8 (
-        echo [ERROR] Failed to sync game\assets from nro-client-v250-base\assets
+        echo [ERROR] Failed to sync game\assets from Client-Game nro\nro-client-v250-base\assets
         exit /b 1
     )
 )

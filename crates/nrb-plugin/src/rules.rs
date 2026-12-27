@@ -8,8 +8,8 @@ use nro_state::{InventoryState, ItemSlot, PetState, WorldMapState, ZoneEntry};
 use crate::config::{NrbConfig, WishMode};
 use crate::constants::{
     resolve_pet_skill_tpl_fallback, HSD_OPTION_IDS, INTRINSIC_CATALOG, ITEM_BLACK_GOHAN_ROSE,
-    ITEM_CANDY_NOEL, ITEM_NRB_POUCH, ITEM_SUPER_GOD_IDS, NRB_STAR_IDS, WISH6_MIN_COUNT,
-    WISH6_MIN_POWER,
+    ITEM_CANDY_NOEL, ITEM_NRB_POUCH, ITEM_SUPER_GOD_IDS, NPC_ICE_DRAGON, NRB_STAR_IDS,
+    WISH6_MIN_COUNT, WISH6_MIN_POWER,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -300,34 +300,227 @@ pub fn pick_target_zone(
 }
 
 /// Parse `(Đã ước N lần)` from Ice Dragon's menu chat so Wish 6 eligibility stays synced with server.
+/// Scans every `"dauoc"` occurrence so earlier prose like `"đã ước rồng băng trên 20 lần"` never shadows `"(Đã ước N lần)"`.
 pub fn parse_dragon_wish_count(chat: &str) -> Option<u32> {
     let f = fold_vi(chat);
-    let idx = f.find("dauoc")?;
-    let tail = &f[idx + 5..];
-    let digits: String = tail.chars().take_while(|c| c.is_ascii_digit()).collect();
-    if digits.is_empty() { None } else { digits.parse::<u32>().ok() }
-}
-
-/// Match Ice Dragon wish menu caption safely using folded Vietnamese keywords AND `"Điều ước 1..6"`.
-/// Returns `None` when no option matches so callers NEVER waste a wish on a wrong index.
-pub fn match_wish_menu_option(options: &[String], wish_num: u8, override_idx: i8) -> Option<i8> {
-    let (exact_num, keywords): (&str, &[&str]) = match wish_num {
-        1 => ("1", &["dieuuoc1", "uoc1", "chieu3", "chieu4", "detu", "skilldetu", "doichieu"]),
-        2 => ("2", &["dieuuoc2", "uoc2", "noitai", "thaydoinoitai"]),
-        3 => ("3", &["dieuuoc3", "uoc3", "sieuthan", "caitrangsieuthan"]),
-        4 => ("4", &["dieuuoc4", "uoc4", "blackgohan", "gohanrose", "caitrangblack"]),
-        5 => ("5", &["dieuuoc5", "uoc5", "keonoel", "deolungkeo", "noel"]),
-        6 => ("6", &["dieuuoc6", "uoc6", "hongngoc", "1200"]),
-        _ => ("", &[]),
-    };
-    for (idx, opt) in options.iter().enumerate() {
-        let f = fold_vi(opt);
-        if (!exact_num.is_empty() && f == exact_num) || keywords.iter().any(|kw| f.contains(kw)) {
-            return Some(idx as i8);
+    for (idx, _) in f.match_indices("dauoc") {
+        let tail = &f[idx + 5..];
+        let digits: String = tail.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if !digits.is_empty() {
+            if let Ok(v) = digits.parse::<u32>() {
+                return Some(v);
+            }
         }
     }
+    None
+}
+
+/// Extract an explicit wish number (`1..=99`) from a button caption such as
+/// `"Điều\nước 7"`, `"Điều ước 1"`, `"Ước 6"`, `"7"`, or `"7) Giảm 200 triệu..."`.
+/// Never confuses `"Điều ước 10"` with `1` (requires full digit-token boundary).
+pub fn extract_explicit_wish_number(opt: &str) -> Option<u8> {
+    let f = fold_vi(opt);
+    if f.is_empty() {
+        return None;
+    }
+    let parse_leading_u8 = |s: &str| -> Option<u8> {
+        let digits: String = s.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if digits.is_empty() || digits.len() > 2 {
+            return None;
+        }
+        let n = digits.parse::<u8>().ok()?;
+        if (1..=99).contains(&n) { Some(n) } else { None }
+    };
+    if let Some(rest) = f.strip_prefix("dieuuoc") {
+        return parse_leading_u8(rest);
+    }
+    if let Some(rest) = f.strip_prefix("uoc") {
+        return parse_leading_u8(rest);
+    }
+    if f.bytes().all(|b| b.is_ascii_digit()) {
+        return parse_leading_u8(&f);
+    }
+    let trimmed = opt.trim();
+    let dlen = trimmed.bytes().take_while(|b| b.is_ascii_digit()).count();
+    if (1..=2).contains(&dlen) {
+        if let Some(delim) = trimmed.as_bytes().get(dlen).copied() {
+            if matches!(delim, b')' | b'.' | b':') {
+                return parse_leading_u8(&trimmed[..dlen]);
+            }
+        }
+    }
+    None
+}
+
+/// Pairwise-disjoint semantic matcher for Ice Dragon wishes `1..=7` (verified live on TeaMobi `SV1`).
+fn wish_semantic_matches(folded: &str, wish_num: u8) -> bool {
+    match wish_num {
+        1 => {
+            folded.contains("chieu3")
+                || folded.contains("chieu4")
+                || folded.contains("kynang3")
+                || folded.contains("kynang4")
+                || folded.contains("skilldetu")
+                || (folded.contains("detu") && folded.contains("doi"))
+        }
+        2 => folded.contains("noitai"),
+        3 => folded.contains("sieuthan"),
+        4 => folded.contains("blackgohan") || folded.contains("gohanrose"),
+        5 => folded.contains("keonoel") || folded.contains("deolungkeo"),
+        6 => folded.contains("hongngoc") && folded.contains("1200"),
+        7 => {
+            folded.contains("giam")
+                && (folded.contains("sucmanh")
+                    || folded.contains("200trieu")
+                    || folded.contains("200tr"))
+        }
+        _ => false,
+    }
+}
+
+fn collect_chat_wish_markers(chat: &str) -> Vec<(usize, u8)> {
+    let bytes = chat.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let at_boundary = i == 0 || matches!(bytes[i - 1], b'\x08' | b'\n' | b'\r');
+        if at_boundary && bytes[i].is_ascii_digit() {
+            let start = i;
+            let mut dlen = 0usize;
+            while i + dlen < bytes.len() && bytes[i + dlen].is_ascii_digit() && dlen < 3 {
+                dlen += 1;
+            }
+            if (1..=2).contains(&dlen) && bytes.get(start + dlen) == Some(&b')') {
+                if let Ok(num) = chat[start..start + dlen].parse::<u8>() {
+                    if (1..=20).contains(&num) {
+                        out.push((start, num));
+                    }
+                }
+            }
+            i = start + dlen.max(1);
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Cross-checks TeaMobi's numbered `menu.chat` wish table (`1) ... 7) ...`).
+/// If the server ever reorders or redefines wish numbers, returns `false` so the bot REFUSES to click.
+pub fn verify_chat_wish_semantics(chat: &str, wish_num: u8) -> bool {
+    let markers = collect_chat_wish_markers(chat);
+    if markers.len() < 2 {
+        return true;
+    }
+    let Some(pos_idx) = markers.iter().position(|&(_, n)| n == wish_num) else {
+        return false;
+    };
+    let start = markers[pos_idx].0;
+    let end = markers.get(pos_idx + 1).map(|&(p, _)| p).unwrap_or(chat.len());
+    let clause = fold_vi(&chat[start..end]);
+    wish_semantic_matches(&clause, wish_num)
+}
+
+/// Verifies the currently open menu is genuinely the Ice Dragon wish menu (never a random NPC dialog).
+pub fn is_ice_dragon_wish_menu(npc_id: i16, chat: &str, options: &[String]) -> bool {
+    if options.is_empty() || match_summon_confirm_option(options).is_some() {
+        return false;
+    }
+    let wish_like = options
+        .iter()
+        .filter(|opt| {
+            if let Some(n) = extract_explicit_wish_number(opt) {
+                return (1..=7).contains(&n);
+            }
+            let f = fold_vi(opt);
+            (1u8..=7).any(|w| wish_semantic_matches(&f, w))
+        })
+        .count();
+    let fc = fold_vi(chat);
+    let dragon_ctx = npc_id == NPC_ICE_DRAGON
+        || fc.contains("dieuuoc")
+        || fc.contains("bancho")
+        || fc.contains("rongbang");
+    if dragon_ctx {
+        wish_like >= 1
+    } else {
+        wish_like >= 2
+    }
+}
+
+/// Strict 4-layer fail-closed matcher: verifies Ice Dragon menu context, `menu.chat` numbering semantics,
+/// exact option number / disjoint semantics, and uniqueness (exactly 1 match; NEVER guesses on missing wish).
+pub fn match_wish_menu_option_strict(
+    npc_id: i16,
+    chat: &str,
+    options: &[String],
+    wish_num: u8,
+    override_idx: i8,
+) -> Option<i8> {
+    if !(1..=7).contains(&wish_num) {
+        return None;
+    }
+    if !is_ice_dragon_wish_menu(npc_id, chat, options) {
+        return None;
+    }
+    if !verify_chat_wish_semantics(chat, wish_num) {
+        return None;
+    }
+    match_wish_menu_option(options, wish_num, override_idx)
+}
+
+/// Match Ice Dragon wish menu caption safely using exact `"Điều\nước 1..7"` numbers or disjoint keywords.
+/// Returns `None` when absent, ambiguous, or conflicting so callers NEVER waste a wish on a wrong index.
+pub fn match_wish_menu_option(options: &[String], wish_num: u8, override_idx: i8) -> Option<i8> {
+    if !(1..=7).contains(&wish_num) || options.is_empty() {
+        return None;
+    }
+
+    // Pass A: When the menu uses explicit numbered buttons ("Điều\nước 1..7"), match ONLY by exact number.
+    // If `wish_num` is absent (e.g. server hid "Điều ước 6" so opt[5] is "Điều ước 7"), fail closed immediately!
+    let has_numbered = options.iter().any(|o| extract_explicit_wish_number(o).is_some());
+    if has_numbered {
+        let exact: Vec<i8> = options
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, opt)| {
+                if extract_explicit_wish_number(opt) == Some(wish_num) {
+                    Some(idx as i8)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        return if exact.len() == 1 { Some(exact[0]) } else { None };
+    }
+
+    // Pass B: Descriptive non-numbered buttons — require exact semantic match AND zero cross-wish overlap.
+    let sem_matches: Vec<i8> = options
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, opt)| {
+            let f = fold_vi(opt);
+            if !wish_semantic_matches(&f, wish_num) {
+                return None;
+            }
+            let conflicts = (1u8..=7).any(|other| other != wish_num && wish_semantic_matches(&f, other));
+            if conflicts { None } else { Some(idx as i8) }
+        })
+        .collect();
+    if sem_matches.len() == 1 {
+        return Some(sem_matches[0]);
+    }
+    if sem_matches.len() > 1 {
+        return None;
+    }
+
     if override_idx >= 0 && (override_idx as usize) < options.len() {
-        return Some(override_idx);
+        let cand = &options[override_idx as usize];
+        let fc = fold_vi(cand);
+        let conflicts_other = (1u8..=7).any(|other| other != wish_num && wish_semantic_matches(&fc, other));
+        if !conflicts_other {
+            return Some(override_idx);
+        }
     }
     None
 }
@@ -338,7 +531,7 @@ pub fn match_summon_confirm_option(options: &[String]) -> Option<i8> {
     if options.len() > 3 {
         return None;
     }
-    let has_any_wish = (1u8..=6).any(|w| match_wish_menu_option(options, w, -1).is_some());
+    let has_any_wish = (1u8..=7).any(|w| match_wish_menu_option(options, w, -1).is_some());
     if has_any_wish {
         return None;
     }

@@ -41,7 +41,7 @@ async fn handle_conn(mgr: Arc<AppManager>, sock: TcpStream) {
     let mut bound_acc_id: Option<String> = None;
 
     while let Ok(Some(line)) = lines.next_line().await {
-        if line.len() > 32_768 || line.trim().is_empty() {
+        if line.len() > 131_072 || line.trim().is_empty() {
             continue;
         }
         let Ok(val) = serde_json::from_str::<Value>(line.trim()) else {
@@ -76,6 +76,20 @@ async fn handle_conn(mgr: Arc<AppManager>, sock: TcpStream) {
                 }
             }
             "state" => handle_state(&mgr, &val),
+            "captcha" => {
+                let aid = val.get("accountId").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let img = val
+                    .get("imageBase64")
+                    .or_else(|| val.get("image_base64"))
+                    .or_else(|| val.get("image"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let ch = val.get("challenge").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                if !aid.is_empty() && !img.is_empty() {
+                    mgr.handle_captcha(&aid, img, ch);
+                }
+            }
             "nrb_progress" => handle_nrb_progress(&mgr, &val),
             "nrb_done" => handle_nrb_done(&mgr, &val),
             "nrb_error" => handle_nrb_error(&mgr, &val),
@@ -149,6 +163,7 @@ async fn handle_conn(mgr: Arc<AppManager>, sock: TcpStream) {
                             mgr.push_log(format!("[MAINT][{}] {}", aid, detail));
                         }
                         "DISCONNECTED" => {
+                            mgr.clear_captcha_state(&aid);
                             if let Ok(mut g) = mgr.inner.lock() {
                                 if let Some(s) = g.runtime.get_mut(&aid) {
                                     s.in_game = false;
@@ -158,6 +173,9 @@ async fn handle_conn(mgr: Arc<AppManager>, sock: TcpStream) {
                                 }
                             }
                         }
+                        "CAPTCHA_DONE" => mgr.handle_captcha_result(&aid, "ok"),
+                        "CAPTCHA_WRONG" => mgr.handle_captcha_result(&aid, "wrong"),
+                        "CAPTCHA_MANUAL" => mgr.handle_captcha_result(&aid, "manual"),
                         _ => {}
                     }
                 }
@@ -189,6 +207,7 @@ async fn handle_conn(mgr: Arc<AppManager>, sock: TcpStream) {
         }
         mgr.push_log("[HUB] Engine ẩn nro-nrb-swarm đã ngắt kết nối".into());
     } else if let Some(aid) = bound_acc_id {
+        mgr.clear_captcha_state(&aid);
         if let Ok(mut g) = mgr.inner.lock() {
             g.ipc_txs.remove(&aid);
             if let Some(s) = g.runtime.get_mut(&aid) {
@@ -208,6 +227,9 @@ async fn handle_conn(mgr: Arc<AppManager>, sock: TcpStream) {
 
 fn handle_session_exit(mgr: &Arc<AppManager>, val: &Value) {
     let aid = val.get("accountId").and_then(|v| v.as_str()).unwrap_or("");
+    if !aid.is_empty() {
+        mgr.clear_captcha_state(aid);
+    }
     let gen = val.get("sessionGen").and_then(|v| v.as_u64()).unwrap_or(0);
     let kind = val.get("kind").and_then(|v| v.as_str()).unwrap_or("stopped");
     let detail = val.get("detail").and_then(|v| v.as_str()).unwrap_or("");

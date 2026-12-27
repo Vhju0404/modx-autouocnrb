@@ -9,12 +9,12 @@ path = "src/main.rs"
 
 [dependencies]
 nrb-plugin = { path = "../../crates/nrb-plugin" }
-nro-proto = { path = "../../../nro-client-rs/crates/nro-proto" }
-nro-state = { path = "../../../nro-client-rs/crates/nro-state" }
-nro-modkit = { path = "../../../nro-client-rs/crates/nro-modkit" }
-nro-world = { path = "../../../nro-client-rs/crates/nro-world" }
-nro-core = { path = "../../../nro-client-rs/crates/nro-core" }
-nro-sdk = { path = "../../../nro-client-rs/crates/nro-sdk" }
+nro-proto = { path = "../../../Client-Game nro/nro-client-rs/crates/nro-proto" }
+nro-state = { path = "../../../Client-Game nro/nro-client-rs/crates/nro-state" }
+nro-modkit = { path = "../../../Client-Game nro/nro-client-rs/crates/nro-modkit" }
+nro-world = { path = "../../../Client-Game nro/nro-client-rs/crates/nro-world" }
+nro-core = { path = "../../../Client-Game nro/nro-client-rs/crates/nro-core" }
+nro-sdk = { path = "../../../Client-Game nro/nro-client-rs/crates/nro-sdk" }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

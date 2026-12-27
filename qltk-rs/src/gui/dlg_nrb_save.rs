@@ -6,7 +6,7 @@ use nrb_plugin::{
     parse_id_list, NrbConfig, INTRINSIC_CATALOG, PET_SKILL_3_CHOICES, PET_SKILL_4_CHOICES,
 };
 
-use crate::gui::dlg_nrb_config::NrbCfgCtx;
+use crate::gui::dlg_nrb_config::{NrbCfgCtx, WISH_RADIO_MODES};
 use crate::proxy::{allocate_from_pool, normalize_proxy_spec};
 use crate::win32_gui::{cb_get_sel, get_text, is_checked, msg_box, MB_ICONERROR, MB_OK};
 
@@ -18,9 +18,9 @@ pub(super) enum SaveScope {
 
 unsafe fn collect_nrb_from_ui(c: &NrbCfgCtx) -> (NrbConfig, i32, f64, String, bool, bool, String) {
     let mut wish_mode = 3u8;
-    for i in 0..5 {
+    for (i, &mode) in WISH_RADIO_MODES.iter().enumerate() {
         if is_checked(c.rad_w[i]) {
-            wish_mode = (i + 1) as u8;
+            wish_mode = mode;
             break;
         }
     }
@@ -47,6 +47,7 @@ unsafe fn collect_nrb_from_ui(c: &NrbCfgCtx) -> (NrbConfig, i32, f64, String, bo
             .map(|x| x.key.to_string())
             .unwrap_or_else(|| "nm_heal".into()),
         intrinsic_min_pct: get_text(c.ed_pct).trim().parse::<i32>().unwrap_or(15),
+        wish7_stop_power_b: get_text(c.ed_w7_stop).trim().parse::<u32>().unwrap_or(0),
         sell_ids: parse_id_list(&get_text(c.ed_sell)),
         store_ids: parse_id_list(&get_text(c.ed_store)),
         drop_ids: parse_id_list(&get_text(c.ed_drop)),

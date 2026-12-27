@@ -81,6 +81,9 @@ pub struct GlobalSettings {
     pub tab_height: i32,
     pub auto_close_on_done: bool,
     pub assets_dir: String,
+    pub captcha_auto_solve: bool,
+    pub captcha_url: String,
+    pub captcha_api_key: String,
 }
 
 impl Default for GlobalSettings {
@@ -93,6 +96,9 @@ impl Default for GlobalSettings {
             tab_height: 320,
             auto_close_on_done: true,
             assets_dir: String::new(),
+            captcha_auto_solve: true,
+            captcha_url: crate::captcha::DEFAULT_API_URL.to_string(),
+            captcha_api_key: String::new(),
         }
     }
 }

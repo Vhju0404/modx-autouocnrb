@@ -14,18 +14,26 @@ pub enum WishMode {
     SuperGod = 3,
     BlackGohanRose = 4,
     CandyNoel = 5,
+    /// Wish 7: "Giảm 200 triệu sức mạnh bản thân (yêu cầu trên 40 tỷ sức mạnh)."
+    /// Numbered `7` (1-to-1 with game menu, leaving `6` strictly for 1-time 1200 Hồng Ngọc).
+    ReducePower = 7,
 }
 
 impl WishMode {
-    pub fn from_u8(v: u8) -> Self {
+    pub fn try_from_u8(v: u8) -> Option<Self> {
         match v {
-            1 => Self::PetSkill,
-            2 => Self::Intrinsic,
-            3 => Self::SuperGod,
-            4 => Self::BlackGohanRose,
-            5 => Self::CandyNoel,
-            _ => Self::SuperGod,
+            1 => Some(Self::PetSkill),
+            2 => Some(Self::Intrinsic),
+            3 => Some(Self::SuperGod),
+            4 => Some(Self::BlackGohanRose),
+            5 => Some(Self::CandyNoel),
+            7 => Some(Self::ReducePower),
+            _ => None,
         }
+    }
+
+    pub fn from_u8(v: u8) -> Self {
+        Self::try_from_u8(v).unwrap_or(Self::SuperGod)
     }
 
     pub fn as_u8(self) -> u8 {
@@ -39,6 +47,7 @@ impl WishMode {
             Self::SuperGod => "Cải trang Siêu Thần (90d)",
             Self::BlackGohanRose => "Black Gohan Rose (90d)",
             Self::CandyNoel => "Đeo lưng Kẹo Noel",
+            Self::ReducePower => "Giảm 200tr SM (> 40 tỉ)",
         }
     }
 }
@@ -62,6 +71,8 @@ pub struct NrbConfig {
     pub pet_keep_s4_tpl: i8,
     pub intrinsic_target: String,
     pub intrinsic_min_pct: i32,
+    /// Optional Wish 7 stop threshold in billions of power (`0` = no custom floor; stops at `<= 40B` or session limit).
+    pub wish7_stop_power_b: u32,
     pub sell_ids: Vec<i16>,
     pub store_ids: Vec<i16>,
     pub drop_ids: Vec<i16>,
@@ -93,6 +104,7 @@ impl Default for NrbConfig {
             pet_keep_s4_tpl: 19,
             intrinsic_target: "nm_heal".to_string(),
             intrinsic_min_pct: 15,
+            wish7_stop_power_b: 0,
             sell_ids: Vec::new(),
             store_ids: Vec::new(),
             drop_ids: DEFAULT_DROP_IDS.to_vec(),
@@ -119,6 +131,7 @@ impl NrbConfig {
             self.avoid_boss = false;
         }
         self.intrinsic_min_pct = self.intrinsic_min_pct.clamp(0, 500);
+        self.wish7_stop_power_b = self.wish7_stop_power_b.min(999);
         self.session_wish_limit = self.session_wish_limit.min(999);
         self.daily_wishes = self.daily_wishes.min(999);
         self.wish_menu_index_override = self.wish_menu_index_override.clamp(-1, 20);
@@ -154,6 +167,9 @@ impl NrbConfig {
         }
         if let Some(v) = non_empty(mc, "nrbPreferWish6") {
             cfg.prefer_wish6 = parse_bool(&v, cfg.prefer_wish6);
+        }
+        if let Some(v) = non_empty(mc, "nrbWish7StopPowerB") {
+            cfg.wish7_stop_power_b = parse_int(&v, cfg.wish7_stop_power_b as i32).max(0) as u32;
         }
         if let Some(v) = non_empty(mc, "nrbSellIds") {
             cfg.sell_ids = parse_id_list(&v);

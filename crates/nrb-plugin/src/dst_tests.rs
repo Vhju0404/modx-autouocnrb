@@ -489,3 +489,150 @@ fn dst_wish5_permanent_candy_noel_stops_immediately_and_wait_cooldown_heartbeats
     });
     assert!(!has_boss_in_zone(&w_noel));
 }
+
+const LIVE_SV1_CHAT: &str = "Ta sẽ ban cho ngươi một điều ước, ngươi có 5 phút, hãy chọn đi:\x081) Đổi kỹ năng 3 và 4 của đệ tử\x08(Lưu ý: Kỹ năng mới có cấp 1 và vẫn có thể trùng lại với kỹ năng vốn có).\x082) Thay đổi nội tại.\x083) Cải trang siêu thần hạn dùng 90 ngày.\x084) Cải trang Black Gohan Rose hạn dùng 90 ngày.\x085) Đeo lưng Kẹo Noel hạn dùng hoặc vĩnh viễn.\x086) Nhận 1200 hồng ngọc (1 lần duy nhất, yêu cầu sức mạnh 60 tỉ và đã ước rồng băng trên 20 lần.\x08(Đã ước 0 lần)\x087) Giảm 200 triệu sức mạnh bản thân (yêu cầu trên 40 tỷ sức mạnh).";
+
+#[test]
+fn strict_wish7_menu_never_confuses_dynamic_indices_or_renumbered_chat() {
+    // 1. Live SV1 exact menu when Wish 6 is HIDDEN -> opt[5] is "Điều\nước 7" (NOT Wish 6!)
+    let opts_no_w6: Vec<String> = [1, 2, 3, 4, 5, 7]
+        .iter()
+        .map(|n| format!("Điều\nước {}", n))
+        .collect();
+    for (idx, &w) in [1u8, 2, 3, 4, 5, 7].iter().enumerate() {
+        assert_eq!(
+            match_wish_menu_option_strict(NPC_ICE_DRAGON, LIVE_SV1_CHAT, &opts_no_w6, w, -1),
+            Some(idx as i8),
+            "wish {} must match exact index {}",
+            w,
+            idx
+        );
+    }
+    // Critical: requesting Wish 6 when hidden MUST return None — NEVER click opt[5] (Wish 7), even with override_idx=5!
+    assert_eq!(
+        match_wish_menu_option_strict(NPC_ICE_DRAGON, LIVE_SV1_CHAT, &opts_no_w6, 6, 5),
+        None
+    );
+
+    // 2. Menu when ALL 7 wishes are shown -> Wish 6 is opt[5], Wish 7 is opt[6]
+    let opts_all7: Vec<String> = (1..=7).map(|n| format!("Điều\nước {}", n)).collect();
+    assert_eq!(
+        match_wish_menu_option_strict(NPC_ICE_DRAGON, LIVE_SV1_CHAT, &opts_all7, 6, -1),
+        Some(5)
+    );
+    assert_eq!(
+        match_wish_menu_option_strict(NPC_ICE_DRAGON, LIVE_SV1_CHAT, &opts_all7, 7, -1),
+        Some(6)
+    );
+
+    // 3. Menu for acc <= 40B power -> only 1..5 shown; Wish 7 MUST return None (even with override_idx=4!)
+    let opts_only5: Vec<String> = (1..=5).map(|n| format!("Điều\nước {}", n)).collect();
+    assert_eq!(
+        match_wish_menu_option_strict(NPC_ICE_DRAGON, LIVE_SV1_CHAT, &opts_only5, 7, 4),
+        None
+    );
+
+    // 4. Future server renumbering/redefining Wish 7 in menu.chat MUST fail closed!
+    let renumbered_chat = LIVE_SV1_CHAT.replace(
+        "7) Giảm 200 triệu sức mạnh bản thân (yêu cầu trên 40 tỷ sức mạnh).",
+        "7) Xóa toàn bộ kỹ năng đệ tử.",
+    );
+    assert!(!verify_chat_wish_semantics(&renumbered_chat, 7));
+    assert_eq!(
+        match_wish_menu_option_strict(NPC_ICE_DRAGON, &renumbered_chat, &opts_no_w6, 7, -1),
+        None
+    );
+    // Unchanged Wish 3 in same chat still passes
+    assert_eq!(
+        match_wish_menu_option_strict(NPC_ICE_DRAGON, &renumbered_chat, &opts_no_w6, 3, -1),
+        Some(2)
+    );
+
+    // 5. Prefix collision guard ("Điều\nước 10" != 1) & unrelated NPC menu guard
+    let opts_10 = vec!["Điều\nước 10".into(), "Điều\nước 2".into()];
+    assert_eq!(extract_explicit_wish_number("Điều\nước 10"), Some(10));
+    assert_eq!(match_wish_menu_option(&opts_10, 1, -1), None);
+    assert_eq!(
+        match_wish_menu_option_strict(5, "Ông Già Noel tặng quà", &["1".into(), "Đóng".into()], 1, -1),
+        None
+    );
+    assert_eq!(match_summon_confirm_option(&opts_no_w6), None);
+}
+
+#[test]
+fn dst_wish7_power_guards_dynamic_opt5_click_and_wish6_absent_fallback() {
+    // A. Acc <= 40B power with wish_mode=7 MUST stop in CheckGoal with POWER_TOO_LOW (0 packets sent)
+    let mut p_low = NrbWishPlugin::new_with_wall_origin(1_790_000_000_000);
+    p_low.cfg.wish_mode = 7;
+    let mut st = make_ready_state(MAP_KAME, 0);
+    st.char.power = 39_900_000_000;
+    for (i, &id) in NRB_STAR_IDS.iter().enumerate() {
+        st.inventory.bag[i] = Some(make_item(id, 1, i as i8, &[]));
+    }
+    let mut gate = ActionGate::new();
+    let mut lease = ControlLease::new();
+    let mut nav = MockNav { busy: false, target: None };
+    let mut tx = TxQueue::new();
+    step_plugin(&mut p_low, &mut st, &mut gate, &mut lease, &mut nav, &mut tx, 1_000);
+    step_plugin(&mut p_low, &mut st, &mut gate, &mut lease, &mut nav, &mut tx, 1_100);
+    assert_eq!(p_low.state, NrbState::Error);
+    assert!(tx.drain_all().is_empty(), "must NEVER spend pouch or summon dragon when power <= 40B");
+
+    // B. Custom stop floor wish7_stop_power_b=50 stops cleanly with Done when power <= 50B
+    let mut p_floor = NrbWishPlugin::new_with_wall_origin(1_790_000_000_000);
+    p_floor.cfg.wish_mode = 7;
+    p_floor.cfg.wish7_stop_power_b = 50;
+    st.char.power = 50_000_000_000;
+    step_plugin(&mut p_floor, &mut st, &mut gate, &mut lease, &mut nav, &mut tx, 2_000);
+    step_plugin(&mut p_floor, &mut st, &mut gate, &mut lease, &mut nav, &mut tx, 2_100);
+    assert_eq!(p_floor.state, NrbState::Done);
+
+    // C. Acc 64.6B with prefer_wish6=true + stale total_wishes=25 on live SV1 menu where Wish 6 is ABSENT:
+    //    must sync total_wishes=0 from "(Đã ước 0 lần)" and click opt[5] = "Điều\nước 7" strictly!
+    let mut p_w7 = NrbWishPlugin::new_with_wall_origin(1_790_000_000_000);
+    p_w7.cfg.wish_mode = 7;
+    p_w7.cfg.prefer_wish6 = true;
+    p_w7.cfg.total_wishes = 25;
+    p_w7.state = NrbState::SelectWish;
+    st.char.power = 64_640_686_949;
+    st.ui.menu_seq += 1;
+    st.ui.menu = Some(MenuState {
+        npc_id: NPC_ICE_DRAGON,
+        chat: LIVE_SV1_CHAT.into(),
+        options: [1, 2, 3, 4, 5, 7].iter().map(|n| format!("Điều\nước {}", n)).collect(),
+        menu_ids: vec![],
+        is_magic_tree: false,
+        use_cmd22: false,
+    });
+    step_plugin(&mut p_w7, &mut st, &mut gate, &mut lease, &mut nav, &mut tx, 5_000);
+    let frames = tx.drain_all();
+    assert_eq!(frames.len(), 1);
+    assert_eq!(frames[0].cmd, Cmd::CONFIRM_MENU);
+    assert_eq!(frames[0].payload[2], 5, "must click opt[5] = Điều ước 7");
+    assert_eq!(p_w7.active_wish_num, 7);
+    assert_eq!(p_w7.cfg.total_wishes, 0, "must sync server-authoritative wish count");
+
+    // D. Acc 65B, server says "(Đã ước 25 lần)" & Wish 6 already claimed (absent from menu), user chose wish_mode=3:
+    //    must mark wish6_done=true and click opt[2] (Điều ước 3), NEVER opt[5] (Điều ước 7)!
+    let mut p_w3 = NrbWishPlugin::new_with_wall_origin(1_790_000_000_000);
+    p_w3.cfg.wish_mode = 3;
+    p_w3.cfg.prefer_wish6 = true;
+    p_w3.cfg.total_wishes = 25;
+    p_w3.cfg.wish6_done = false;
+    p_w3.state = NrbState::SelectWish;
+    st.ui.menu_seq += 1;
+    st.ui.menu = Some(MenuState {
+        npc_id: NPC_ICE_DRAGON,
+        chat: LIVE_SV1_CHAT.replace("(Đã ước 0 lần)", "(Đã ước 25 lần)"),
+        options: [1, 2, 3, 4, 5, 7].iter().map(|n| format!("Điều\nước {}", n)).collect(),
+        menu_ids: vec![],
+        is_magic_tree: false,
+        use_cmd22: false,
+    });
+    step_plugin(&mut p_w3, &mut st, &mut gate, &mut lease, &mut nav, &mut tx, 8_000);
+    let f_w3 = tx.drain_all();
+    assert_eq!(f_w3.len(), 1);
+    assert_eq!(f_w3[0].cmd, Cmd::CONFIRM_MENU);
+    assert_eq!(f_w3[0].payload[2], 2, "must click opt[2] = Điều ước 3, NEVER opt[5] = Điều ước 7");
+    assert!(p_w3.cfg.wish6_done);
+}

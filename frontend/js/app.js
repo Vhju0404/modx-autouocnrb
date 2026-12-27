@@ -11,7 +11,7 @@
     ],
     config: [
       'Cấu Hình Auto Ước Ngọc Rồng Băng (5 Nhóm)',
-      'Đầy đủ 5 điều ước, lọc Chiêu 3&4 Đệ tử, 25 Nội tại, dọn hành trang 3 bậc & tối ưu tab'
+      'Đầy đủ 7 điều ước (kèm ĐƯ 6 Hồng Ngọc & ĐƯ 7 Giảm 200tr SM), lọc Chiêu 3&4 Đệ tử, 25 Nội tại & dọn hành trang 3 bậc'
     ],
     proxies: [
       'Quản Lý Kho Proxy (HTTP / SOCKS5 Fail-Closed)',

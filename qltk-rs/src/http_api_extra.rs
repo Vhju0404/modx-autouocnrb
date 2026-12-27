@@ -49,6 +49,7 @@ pub fn dispatch_extra_api(
             let arranged = mgr.arrange_windows();
             Some(ok(json!({"ok": true, "arranged": arranged})))
         }
+        ("POST", "/api/captcha/check") => Some(handle_check_captcha(mgr, body)),
         _ => None,
     }
 }
@@ -387,3 +388,25 @@ fn csv_esc(s: &str) -> String {
 
 fn ok(v: Value) -> (u16, String) { (200, v.to_string()) }
 fn bad(msg: &str) -> (u16, String) { (400, json!({"ok": false, "err": msg}).to_string()) }
+
+fn handle_check_captcha(mgr: &Arc<AppManager>, body: &[u8]) -> (u16, String) {
+    #[derive(Deserialize, Default)]
+    #[serde(rename_all = "camelCase")]
+    struct Req {
+        #[serde(default)]
+        url: String,
+        #[serde(default)]
+        api_key: String,
+    }
+    let req = serde_json::from_slice::<Req>(body).unwrap_or_default();
+    let res = mgr.check_captcha_key(&req.url, &req.api_key);
+    ok(json!({
+        "ok": true,
+        "alive": res.alive,
+        "status": res.status,
+        "message": res.message,
+        "detail": res.detail,
+        "latencyMs": res.latency_ms,
+        "protocol": res.protocol
+    }))
+}

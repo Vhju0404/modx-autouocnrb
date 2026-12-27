@@ -75,6 +75,31 @@
             <button class="btn btn-sm btn-secondary" id="btnSetTrim" type="button">Dọn RAM Hệ Thống</button>
           </div>
         </div>
+
+        <div class="card" style="grid-column:1 / -1">
+          <div class="card-title"><span>Giải Captcha AI Tự Động (Công Nghệ Mới · antibug.online)</span></div>
+          <div class="toggle-row" style="margin-bottom:10px">
+            <div class="toggle-info">
+              <span class="toggle-label">Bật tự động giải Captcha khi farm / ước bị quái Captcha</span>
+              <span class="toggle-desc">Tự gọi API giải + gửi phản hồi đúng/sai để AI tự học; gõ tay trong cửa sổ game sẽ tự nhường</span>
+            </div>
+            <label class="switch"><input type="checkbox" id="setCapAuto" ${st.captchaAutoSolve !== false ? 'checked' : ''} /><span class="switch-slider"></span></label>
+          </div>
+          <div class="form-grid" style="margin-bottom:10px">
+            <div class="field">
+              <label>URL API giải Captcha</label>
+              <input class="input mono" id="setCapUrl" value="${U.esc(st.captchaUrl || 'https://antibug.online/api/solve-text')}" placeholder="https://antibug.online/api/solve-text" />
+            </div>
+            <div class="field">
+              <label>API Key Captcha (lấy tại antibug.online)</label>
+              <input class="input mono" id="setCapKey" value="${U.esc(st.captchaApiKey || '')}" placeholder="Dán API Key vào đây..." />
+            </div>
+          </div>
+          <div class="toolbar-group" style="align-items:center">
+            <button class="btn btn-sm btn-sky-soft" id="btnCheckCapKey" type="button">Kiểm Tra API Key</button>
+            <span id="capKeyStatus" class="field-hint"></span>
+          </div>
+        </div>
       </div>`;
 
     document.getElementById('btnBrowseRms').onclick = () => W.NRB_MODALS.openItemPickerModal('', null);
@@ -87,6 +112,16 @@
       U.toast(`Dọn RAM: ${r.beforeMb || 0} MB → ${r.afterMb || 0} MB`, 'ok');
       W.NRB_APP.refreshNow();
     };
+    document.getElementById('btnCheckCapKey').onclick = async () => {
+      const badge = document.getElementById('capKeyStatus');
+      badge.textContent = 'Đang kiểm tra API Key...';
+      badge.style.color = '#94a3b8';
+      const u = document.getElementById('setCapUrl').value.trim();
+      const k = document.getElementById('setCapKey').value.trim();
+      const r = await API.checkCaptchaKey(u, k);
+      badge.textContent = r.message || r.err || 'Không rõ kết quả';
+      badge.style.color = r.alive ? '#34d399' : '#f87171';
+    };
     document.getElementById('btnSaveGlobalSettings').onclick = async () => {
       const payload = {
         maxThreads: parseInt(document.getElementById('setMaxThr').value, 10) || 5,
@@ -95,7 +130,10 @@
         autoCloseOnDone: document.getElementById('setAutoClose').checked,
         tabWidth: parseInt(document.getElementById('setTabW').value, 10) || 480,
         tabHeight: parseInt(document.getElementById('setTabH').value, 10) || 320,
-        assetsDir: document.getElementById('setAssetsDir').value.trim()
+        assetsDir: document.getElementById('setAssetsDir').value.trim(),
+        captchaAutoSolve: document.getElementById('setCapAuto').checked,
+        captchaUrl: document.getElementById('setCapUrl').value.trim(),
+        captchaApiKey: document.getElementById('setCapKey').value.trim()
       };
       const res = await API.saveSettings(payload);
       if (res.ok) {

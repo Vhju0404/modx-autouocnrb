@@ -19,8 +19,9 @@ use crate::win32_gui::{
     cb_add, cb_get_sel, cb_set_sel, create_ctrl, get_text, is_checked, msg_box, set_checked,
     set_text, BS_AUTOCHECKBOX, BS_AUTORADIOBUTTON, BS_DEFPUSHBUTTON, BS_GROUPBOX, BS_PUSHBUTTON,
     CBN_SELCHANGE, CBS_DROPDOWNLIST, ES_AUTOHSCROLL, ES_NUMBER, EnableWindow, GetWindowLongPtrW,
-    MB_ICONERROR, MB_ICONINFO, MB_OK, SetWindowLongPtrW, SS_LEFT, WM_CLOSE, WM_COMMAND, WM_CREATE,
-    WM_CTLCOLORSTATIC, WM_USER, WS_EX_CLIENTEDGE, WS_GROUP, WS_TABSTOP, WS_VSCROLL,
+    InvalidateRect, MB_ICONERROR, MB_ICONINFO, MB_OK, SetWindowLongPtrW, SS_LEFT, UpdateWindow,
+    WM_CLOSE, WM_COMMAND, WM_CREATE, WM_CTLCOLORSTATIC, WM_USER, WS_EX_CLIENTEDGE, WS_GROUP,
+    WS_TABSTOP, WS_VSCROLL,
 };
 
 const ID_SAVE_DEF: usize = 6001;
@@ -34,6 +35,8 @@ const ID_WISH_2: usize = 6022;
 const ID_WISH_3: usize = 6023;
 const ID_WISH_4: usize = 6024;
 const ID_WISH_5: usize = 6025;
+const ID_WISH_7: usize = 6027;
+pub(super) const WISH_RADIO_MODES: [u8; 6] = [1, 2, 3, 4, 5, 7];
 const ID_S3_ON: usize = 6031;
 const ID_S4_ON: usize = 6032;
 const ID_SCAN_INTR: usize = 6035;
@@ -62,7 +65,7 @@ pub(super) struct NrbCfgCtx<'a> {
     pub(super) chk_fixed: isize,
     pub(super) ed_fixed: isize,
     // Group 3
-    pub(super) rad_w: [isize; 5],
+    pub(super) rad_w: [isize; 6],
     pub(super) chk_s3: isize,
     pub(super) cb_s3: isize,
     pub(super) chk_s4: isize,
@@ -75,6 +78,9 @@ pub(super) struct NrbCfgCtx<'a> {
     pub(super) ed_pct: isize,
     pub(super) lbl_pct_note: isize,
     pub(super) lbl_w_desc: isize,
+    pub(super) lbl_w7_stop: isize,
+    pub(super) ed_w7_stop: isize,
+    pub(super) lbl_w7_note: isize,
     // Group 4
     pub(super) ed_sell: isize,
     pub(super) ed_store: isize,
@@ -116,9 +122,10 @@ pub unsafe fn show_nrb_config_dialog(
         mgr, theme, target_ids, init_nrb, init_fps, init_speed, init_mode,
         chk_open: 0, chk_drop: 0, chk_w6: 0, ed_limit: 0,
         chk_lowpop: 0, chk_boss: 0, chk_fixed: 0, ed_fixed: 0,
-        rad_w: [0; 5],
+        rad_w: [0; 6],
         chk_s3: 0, cb_s3: 0, chk_s4: 0, cb_s4: 0, lbl_w1_note: 0,
         lbl_intr: 0, cb_intr: 0, btn_scan: 0, lbl_pct: 0, ed_pct: 0, lbl_pct_note: 0, lbl_w_desc: 0,
+        lbl_w7_stop: 0, ed_w7_stop: 0, lbl_w7_note: 0,
         ed_sell: 0, ed_store: 0, ed_drop: 0,
         ed_fps: 0, ed_speed: 0, cb_mode: 0, chk_px: 0, cb_px_mode: 0, ed_px_custom: 0,
     };
@@ -212,12 +219,13 @@ unsafe fn build_cfg_controls(hwnd: isize, c: &mut NrbCfgCtx) {
     EnableWindow(c.ed_fixed, if nrb.fixed_zone_enabled { 1 } else { 0 });
 
     // GROUP 3
-    create_ctrl(hwnd, "BUTTON", "3. Chọn 1 Điều Ước Chính (Chỉ chọn 1 trong 5 điều ước)", BS_GROUPBOX, 0, 14, 280, 844, 152, 0, fb);
+    create_ctrl(hwnd, "BUTTON", "3. Chọn 1 Điều Ước Chính (Chỉ chọn 1 trong 6 điều ước — khớp chặt tên trên menu)", BS_GROUPBOX, 0, 14, 280, 844, 152, 0, fb);
     c.rad_w[0] = create_ctrl(hwnd, "BUTTON", "Điều ước 1: Đổi chiêu 3 && 4 Đệ tử", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 0, 28, 302, 260, 22, ID_WISH_1, fb);
     c.rad_w[1] = create_ctrl(hwnd, "BUTTON", "Điều ước 2: Thay đổi Nội tại", BS_AUTORADIOBUTTON | WS_TABSTOP, 0, 298, 302, 220, 22, ID_WISH_2, fb);
     c.rad_w[2] = create_ctrl(hwnd, "BUTTON", "Điều ước 3: Cải trang Siêu Thần (90d)", BS_AUTORADIOBUTTON | WS_TABSTOP, 0, 526, 302, 315, 22, ID_WISH_3, fb);
     c.rad_w[3] = create_ctrl(hwnd, "BUTTON", "Điều ước 4: Black Gohan Rose (90d)", BS_AUTORADIOBUTTON | WS_TABSTOP, 0, 28, 326, 264, 22, ID_WISH_4, fb);
-    c.rad_w[4] = create_ctrl(hwnd, "BUTTON", "Điều ước 5: Đeo lưng Kẹo Noel", BS_AUTORADIOBUTTON | WS_TABSTOP, 0, 298, 326, 250, 22, ID_WISH_5, fb);
+    c.rad_w[4] = create_ctrl(hwnd, "BUTTON", "Điều ước 5: Đeo lưng Kẹo Noel", BS_AUTORADIOBUTTON | WS_TABSTOP, 0, 298, 326, 224, 22, ID_WISH_5, fb);
+    c.rad_w[5] = create_ctrl(hwnd, "BUTTON", "Điều ước 7: Giảm 200tr SM (> 40 tỉ)", BS_AUTORADIOBUTTON | WS_TABSTOP, 0, 526, 326, 315, 22, ID_WISH_7, fb);
 
     // Wish 1 sub-controls
     c.chk_s3 = create_ctrl(hwnd, "BUTTON", "Giữ khi đúng Chiêu 3:", BS_AUTOCHECKBOX | WS_TABSTOP, 0, 28, 358, 158, 22, ID_S3_ON, f);
@@ -256,9 +264,27 @@ unsafe fn build_cfg_controls(hwnd: isize, c: &mut NrbCfgCtx) {
     // Wish 3/4/5 description label
     c.lbl_w_desc = create_ctrl(hwnd, "STATIC", "", SS_LEFT | crate::win32_gui::SS_NOPREFIX, 0, 28, 362, 814, 52, 0, f);
 
-    let wm = nrb.wish_mode.clamp(1, 5);
-    set_checked(c.rad_w[(wm - 1) as usize], true);
-    apply_wish_subpanel(c, wm);
+    // Wish 7 sub-controls
+    c.lbl_w7_stop = create_ctrl(hwnd, "STATIC", "Dừng khi SM <= (tỉ):", SS_LEFT | crate::win32_gui::SS_NOPREFIX, 0, 28, 360, 142, 20, 0, fb);
+    c.ed_w7_stop = create_ctrl(hwnd, "EDIT", &nrb.wish7_stop_power_b.to_string(), ES_NUMBER | WS_TABSTOP, WS_EX_CLIENTEDGE, 174, 357, 68, 23, 0, f);
+    c.lbl_w7_note = create_ctrl(
+        hwnd,
+        "STATIC",
+        "Nhập 0 = ước tới giới hạn bộ/phiên hoặc tự dừng khi SM <= 40 tỉ. Mỗi lần giảm 200 triệu SM (yêu cầu > 40 tỉ SM). Khóa khớp chặt 'Điều ước 7' trên menu, sai/thiếu là dừng an toàn — KHÔNG BAO GIỜ bấm nhầm ước khác!",
+        SS_LEFT | crate::win32_gui::SS_NOPREFIX,
+        0,
+        28,
+        388,
+        814,
+        36,
+        0,
+        f,
+    );
+
+    let wm = nrb_plugin::WishMode::from_u8(nrb.wish_mode).as_u8();
+    let rad_idx = WISH_RADIO_MODES.iter().position(|&m| m == wm).unwrap_or(2);
+    set_checked(c.rad_w[rad_idx], true);
+    apply_wish_subpanel(hwnd, c, wm);
 
     // GROUP 4
     create_ctrl(hwnd, "BUTTON", "4. Dọn Hành Trang Theo ID (Bán Uron · Cất Rương Nhà · Vứt)", BS_GROUPBOX, 0, 14, 440, 844, 134, 0, fb);
@@ -299,15 +325,17 @@ unsafe fn build_cfg_controls(hwnd: isize, c: &mut NrbCfgCtx) {
     create_ctrl(hwnd, "STATIC", "Bảo vệ bất khả xâm phạm: Túi [1958] & Ngọc 1–7★ [925–931] tự loại khỏi danh sách bán/cất/vứt.", SS_LEFT | crate::win32_gui::SS_NOPREFIX, 0, 28, 668, 816, 18, 0, c.theme.font_sub);
 }
 
-unsafe fn apply_wish_subpanel(c: &NrbCfgCtx, wish_mode: u8) {
+unsafe fn apply_wish_subpanel(hwnd: isize, c: &NrbCfgCtx, wish_mode: u8) {
     let show = |h: isize, on: bool| { ShowWindow(h, if on { 5 } else { 0 }); };
     let is1 = wish_mode == 1;
     let is2 = wish_mode == 2;
-    let is345 = wish_mode >= 3;
+    let is345 = matches!(wish_mode, 3 | 4 | 5);
+    let is7 = wish_mode == 7;
 
     for h in [c.chk_s3, c.cb_s3, c.chk_s4, c.cb_s4, c.lbl_w1_note] { show(h, is1); }
     for h in [c.lbl_intr, c.cb_intr, c.btn_scan, c.lbl_pct, c.ed_pct, c.lbl_pct_note] { show(h, is2); }
     show(c.lbl_w_desc, is345);
+    for h in [c.lbl_w7_stop, c.ed_w7_stop, c.lbl_w7_note] { show(h, is7); }
     if is345 {
         let desc = match wish_mode {
             3 => "Điều ước 3: Nhận Cải trang Siêu Thần (ID 591 / 905 / 907 / 911 — HSD 90 ngày). Nếu bật 'Vứt đồ HSD 90 ngày', tool tự vứt để tránh đầy rương khi ước số lượng lớn.",
@@ -316,6 +344,8 @@ unsafe fn apply_wish_subpanel(c: &NrbCfgCtx, wish_mode: u8) {
         };
         set_text(c.lbl_w_desc, desc);
     }
+    InvalidateRect(hwnd, std::ptr::null(), 1);
+    UpdateWindow(hwnd);
 }
 
 unsafe fn handle_cfg_command(hwnd: isize, c: &mut NrbCfgCtx, id: usize, code: u16) {
@@ -326,11 +356,12 @@ unsafe fn handle_cfg_command(hwnd: isize, c: &mut NrbCfgCtx, id: usize, code: u1
             EnableWindow(c.chk_boss, if on { 0 } else { 1 });
             EnableWindow(c.ed_fixed, if on { 1 } else { 0 });
         }
-        ID_WISH_1 => apply_wish_subpanel(c, 1),
-        ID_WISH_2 => apply_wish_subpanel(c, 2),
-        ID_WISH_3 => apply_wish_subpanel(c, 3),
-        ID_WISH_4 => apply_wish_subpanel(c, 4),
-        ID_WISH_5 => apply_wish_subpanel(c, 5),
+        ID_WISH_1 => apply_wish_subpanel(hwnd, c, 1),
+        ID_WISH_2 => apply_wish_subpanel(hwnd, c, 2),
+        ID_WISH_3 => apply_wish_subpanel(hwnd, c, 3),
+        ID_WISH_4 => apply_wish_subpanel(hwnd, c, 4),
+        ID_WISH_5 => apply_wish_subpanel(hwnd, c, 5),
+        ID_WISH_7 => apply_wish_subpanel(hwnd, c, 7),
         ID_S3_ON => { EnableWindow(c.cb_s3, if is_checked(c.chk_s3) { 1 } else { 0 }); }
         ID_S4_ON => { EnableWindow(c.cb_s4, if is_checked(c.chk_s4) { 1 } else { 0 }); }
         ID_APPLY_PX | ID_PX_MODE if id == ID_APPLY_PX || code == CBN_SELCHANGE => {

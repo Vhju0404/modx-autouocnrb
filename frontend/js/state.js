@@ -29,7 +29,7 @@
     },
     defaultNrb: null,
     batch: { running: false, mode: 'hidden', maxThreads: 5, fromIdx: 1, toIdx: 0, activeCount: 0, statusText: 'Đang nghỉ' },
-    system: { ramMb: 0, httpPort: 20345, hubPort: 20344, today: '', version: '1.0.0' },
+    system: { ramMb: 0, httpPort: 20345, hubPort: 20344, today: '', version: '1.1.0' },
     online: false
   };
 
@@ -80,6 +80,9 @@
     }
     if (m === 3) return 'Ước 3 · CT Siêu Thần (90d)';
     if (m === 4) return 'Ước 4 · Black Gohan Rose (90d)';
+    if (m === 7) return Number(nrb.wish7StopPowerB || 0) > 0
+      ? `Ước 7 · Giảm 200tr SM (≤${nrb.wish7StopPowerB} tỉ)`
+      : 'Ước 7 · Giảm 200tr SM (>40 tỉ)';
     return 'Ước 5 · Đeo lưng Kẹo Noel';
   }
 

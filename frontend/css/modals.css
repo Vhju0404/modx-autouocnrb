@@ -97,10 +97,10 @@
 .switch input:checked + .switch-slider::before { transform: translateX(17px); }
 .switch input:disabled + .switch-slider { opacity: 0.4; cursor: not-allowed; }
 
-/* 5 Wish Radio Cards */
+/* 6 Main Wish Radio Cards (2 rows x 3 balanced columns) */
 .wish-cards {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 12px;
 }

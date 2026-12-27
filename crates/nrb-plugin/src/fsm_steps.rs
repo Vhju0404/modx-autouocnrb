@@ -5,15 +5,17 @@ use nro_proto::{tx_social, tx_world};
 use serde_json::{Map, Value};
 
 use crate::bag_ops::{step_clean_bag, step_drop_slot, CleanStepOutcome};
+use crate::config::WishMode;
 use crate::constants::{
-    DAILY_MAX_WISHES, ITEM_NRB_POUCH, LANDING_SETTLE_MS, MAP_KAME, NRB_1STAR_ID, ZONE_RETRY_GAP_MS,
+    DAILY_MAX_WISHES, ITEM_NRB_POUCH, LANDING_SETTLE_MS, MAP_KAME, NRB_1STAR_ID, WISH6_MIN_COUNT,
+    WISH6_MIN_POWER, WISH7_MIN_POWER, ZONE_RETRY_GAP_MS,
 };
 use crate::fsm::{NrbState, NrbWishPlugin};
 use crate::rules::{
     find_bag_slot_by_tpl, find_hostile_boss_name, find_timed_reward_to_drop, has_full_nrb_set,
-    has_permanent_candy_noel, match_intrinsic, match_pet_skills, match_summon_confirm_option,
-    match_wish_menu_option, missing_nrb_star_count, parse_dragon_wish_count, pick_target_zone,
-    should_prefer_wish6, ServerNoticeKind,
+    has_permanent_candy_noel, is_ice_dragon_wish_menu, match_intrinsic, match_pet_skills,
+    match_summon_confirm_option, match_wish_menu_option_strict, missing_nrb_star_count,
+    parse_dragon_wish_count, pick_target_zone, should_prefer_wish6, ServerNoticeKind,
 };
 
 impl NrbWishPlugin {
@@ -92,7 +94,50 @@ impl NrbWishPlugin {
                 }
                 self.after_goal_not_met(ctx);
             }
-            _ => self.after_goal_not_met(ctx),
+            7 => {
+                let pwr = ctx.state.char.power;
+                if pwr <= WISH7_MIN_POWER {
+                    if self.session_wishes > 0 {
+                        self.finish_done(
+                            ctx,
+                            &format!("Sức mạnh đã về mốc <= 40 tỉ ({:.2} tỉ) — dừng ĐƯ 7", pwr as f64 / 1e9),
+                        );
+                    } else {
+                        self.finish_error(
+                            ctx,
+                            "POWER_TOO_LOW",
+                            &format!("Điều ước 7 yêu cầu trên 40 tỉ SM (hiện tại {:.2} tỉ)", pwr as f64 / 1e9),
+                        );
+                    }
+                    return;
+                }
+                if self.cfg.wish7_stop_power_b > 0 {
+                    let target = (self.cfg.wish7_stop_power_b as i64).saturating_mul(1_000_000_000);
+                    if pwr <= target {
+                        self.finish_done(
+                            ctx,
+                            &format!(
+                                "Sức mạnh đã đạt mốc <= {} tỉ ({:.2} tỉ)",
+                                self.cfg.wish7_stop_power_b,
+                                pwr as f64 / 1e9
+                            ),
+                        );
+                        return;
+                    }
+                }
+                self.after_goal_not_met(ctx);
+            }
+            _ => {
+                if WishMode::try_from_u8(self.cfg.wish_mode).is_none() {
+                    self.finish_error(
+                        ctx,
+                        "INVALID_WISH_MODE",
+                        &format!("Mã điều ước không hợp lệ: {}", self.cfg.wish_mode),
+                    );
+                    return;
+                }
+                self.after_goal_not_met(ctx);
+            }
         }
     }
 
@@ -424,17 +469,52 @@ impl NrbWishPlugin {
             }
             return;
         };
-        if let Some(srv_total) = parse_dragon_wish_count(&menu.chat) {
-            if srv_total > self.cfg.total_wishes {
-                self.cfg.total_wishes = srv_total;
-            }
+        let srv_total = parse_dragon_wish_count(&menu.chat);
+        if let Some(st_cnt) = srv_total {
+            self.cfg.total_wishes = st_cnt;
         }
-        let wish_num = if should_prefer_wish6(&self.cfg, ctx.state.char.power) {
-            6
-        } else {
-            self.cfg.wish_mode
+        let Some(primary_mode) = WishMode::try_from_u8(self.cfg.wish_mode) else {
+            self.finish_error(
+                ctx,
+                "INVALID_WISH_MODE",
+                &format!("Mã điều ước cấu hình không hợp lệ: {}", self.cfg.wish_mode),
+            );
+            return;
         };
-        let Some(sel) = match_wish_menu_option(&menu.options, wish_num, self.cfg.wish_menu_index_override) else {
+        let want_wish6 = should_prefer_wish6(&self.cfg, ctx.state.char.power);
+        let mut wish_num = if want_wish6 { 6 } else { primary_mode.as_u8() };
+        let mut matched_sel = match_wish_menu_option_strict(
+            menu.npc_id,
+            &menu.chat,
+            &menu.options,
+            wish_num,
+            self.cfg.wish_menu_index_override,
+        );
+        // If Wish 6 priority was active but server omitted "Điều ước 6" on a confirmed Ice Dragon menu
+        // (either already claimed earlier or server requires strictly > 20 wishes), fall back ONLY to
+        // the user's configured primary wish (still strictly verified — NEVER a blind index!).
+        if matched_sel.is_none()
+            && want_wish6
+            && is_ice_dragon_wish_menu(menu.npc_id, &menu.chat, &menu.options)
+        {
+            if srv_total.map(|n| n > WISH6_MIN_COUNT).unwrap_or(false)
+                && ctx.state.char.power >= WISH6_MIN_POWER
+            {
+                self.cfg.wish6_done = true;
+                ctx.ipc.log("[NRB] Server không hiện ĐƯ 6 (đã nhận trước đó) -> chuyển về ĐƯ chính");
+            } else {
+                ctx.ipc.log("[NRB] Server chưa mở ĐƯ 6 ở lượt này -> dùng ĐƯ chính");
+            }
+            wish_num = primary_mode.as_u8();
+            matched_sel = match_wish_menu_option_strict(
+                menu.npc_id,
+                &menu.chat,
+                &menu.options,
+                wish_num,
+                self.cfg.wish_menu_index_override,
+            );
+        }
+        let Some(sel) = matched_sel else {
             // Handle 2-step dragon summon confirmation menu (e.g. ["Đồng ý", "Từ chối"]).
             if let Some(conf_idx) = match_summon_confirm_option(&menu.options) {
                 if ctx.gate.try_pass(ActionChannel::Npc, ctx.now_ms) {
@@ -457,15 +537,20 @@ impl NrbWishPlugin {
             dm.insert("chat".into(), Value::String(menu.chat.clone()));
             dm.insert("options".into(), Value::Array(menu.options.iter().cloned().map(Value::String).collect()));
             ctx.ipc.send_event("nrb_menu_dump", dm);
-            self.finish_error(
-                ctx,
-                "MENU_MISMATCH",
-                &format!("Menu Rồng Băng chưa khớp ĐƯ {}: {:?}", wish_num, menu.options),
-            );
+            let err_msg = if wish_num == 7 && is_ice_dragon_wish_menu(menu.npc_id, &menu.chat, &menu.options) {
+                format!("Menu Rồng Băng không có Điều ước 7 (yêu cầu > 40 tỉ SM): {:?}", menu.options)
+            } else {
+                format!("Menu Rồng Băng chưa khớp ĐƯ {} (dừng an toàn, không bấm nhầm): {:?}", wish_num, menu.options)
+            };
+            self.finish_error(ctx, "MENU_MISMATCH", &err_msg);
             return;
         };
         if ctx.gate.try_pass(ActionChannel::Npc, ctx.now_ms) {
-            ctx.ipc.log(&format!("[NRB] Chọn ĐƯ {} trên menu {:?} -> [{}]", wish_num, menu.options, sel));
+            let chosen_lbl = menu.options.get(sel as usize).map(|s| s.as_str()).unwrap_or("");
+            ctx.ipc.log(&format!(
+                "[NRB] Khớp chặt ĐƯ {} -> opt[{}]={:?} (menu={:?})",
+                wish_num, sel, chosen_lbl, menu.options
+            ));
             self.active_wish_num = wish_num;
             self.last_notice_outcome = ServerNoticeKind::None;
             ctx.state.ui.menu = None;

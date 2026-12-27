@@ -4,6 +4,8 @@
 //! Runs directly on bare Windows Server 2012 R2 -> Windows 11 with ZERO browser / ZERO WebView2 / ZERO .NET.
 
 mod batch;
+mod captcha;
+mod captcha_ops;
 mod gui;
 mod http;
 mod http_api;
@@ -17,6 +19,7 @@ mod proxy;
 mod store;
 mod win32;
 mod win32_gui;
+mod winhttp;
 
 #[cfg(test)]
 mod contract_tests;

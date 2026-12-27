@@ -11,7 +11,8 @@
     { id: 2, tag: 'Điều ước 2', title: 'Thay đổi Nội tại', sub: '25 nội tại · ngưỡng %' },
     { id: 3, tag: 'Điều ước 3', title: 'CT Siêu Thần (90d)', sub: '591 · 905 · 907 · 911' },
     { id: 4, tag: 'Điều ước 4', title: 'Black Gohan Rose', sub: 'ID 883 · HSD 90 ngày' },
-    { id: 5, tag: 'Điều ước 5', title: 'Đeo lưng Kẹo Noel', sub: 'ID 1760 · Giữ Vĩnh Viễn' }
+    { id: 5, tag: 'Điều ước 5', title: 'Đeo lưng Kẹo Noel', sub: 'ID 1760 · Giữ Vĩnh Viễn' },
+    { id: 7, tag: 'Điều ước 7', title: 'Giảm 200tr Sức Mạnh', sub: 'Yêu cầu > 40 tỉ SM' }
   ];
 
   function cloneNrb(src) {
@@ -33,6 +34,7 @@
       petKeepS4Tpl: Number(base.petKeepS4Tpl || 19),
       intrinsicTarget: base.intrinsicTarget || 'nm_heal',
       intrinsicMinPct: Number(base.intrinsicMinPct || 15),
+      wish7StopPowerB: Number(base.wish7StopPowerB || 0),
       sellIds: Array.isArray(base.sellIds) ? base.sellIds.slice() : [],
       storeIds: Array.isArray(base.storeIds) ? base.storeIds.slice() : [],
       dropIds: Array.isArray(base.dropIds) ? base.dropIds.slice() : [220, 221, 222, 223, 224, 225, 226],
@@ -122,6 +124,19 @@
     }
     if (m === 4) {
       return `<div class="callout callout-gold"><b>Điều ước 4 — Black Gohan Rose (ID 883 · HSD 90 ngày):</b> Hỗ trợ tự động vứt bản có HSD khi ước nhiều lượt tránh kẹt ô hành trang.</div>`;
+    }
+    if (m === 7) {
+      return `
+        <div class="form-grid">
+          <div class="field">
+            <label>Dừng khi Sức Mạnh &le; (tỉ SM · nhập 0 = chỉ theo giới hạn bộ &amp; mốc 40 tỉ)</label>
+            <input class="input" id="cfgW7StopPowerB" type="number" min="0" max="999" value="${Number(nrb.wish7StopPowerB || 0)}" />
+          </div>
+          <div class="field">
+            <label>Khóa an toàn chống bấm nhầm</label>
+            <div class="callout callout-sky" style="padding:7px 10px">Mỗi lượt giảm <b>200 triệu SM</b> (yêu cầu &gt; 40 tỉ SM). Tool đối chiếu chặt cả nội dung Rồng Băng và nút <b>"Điều ước 7"</b> — thiếu/lệch là dừng báo đỏ, tuyệt đối không bấm nhầm ước khác.</div>
+          </div>
+        </div>`;
     }
     return `<div class="callout callout-green"><b>Điều ước 5 — Đeo lưng Kẹo Noel (ID 1760):</b> Bản có HSD sẽ tự vứt (nếu bật). Bản <b>VĨNH VIỄN</b> (không có option HSD 93/63/64/252/264) <b>KHÔNG BAO GIỜ</b> bị vứt và sẽ báo Done ngay!</div>`;
   }
@@ -234,7 +249,7 @@
 
         <!-- NHÓM 3 (FULL WIDTH) -->
         <div class="card card-full">
-          <div class="card-title card-title-gold"><span><span class="section-num">3</span>Chọn 1 Điều Ước Chính (Chỉ chọn 1 trong 5 điều ước)</span></div>
+          <div class="card-title card-title-gold"><span><span class="section-num">3</span>Chọn 1 Điều Ước Chính (Chỉ chọn 1 trong 6 điều ước — khớp chặt tên menu)</span></div>
           <div class="wish-cards" id="wishCardsWrap">
             ${WISH_META.map((w) => `
               <button type="button" class="wish-card ${Number(nrb.wishMode) === w.id ? 'active' : ''}" data-wish="${w.id}">
@@ -358,6 +373,9 @@
       const pct = document.getElementById('cfgIntrPct');
       if (it) nrb.intrinsicTarget = it.value;
       if (pct) nrb.intrinsicMinPct = Math.max(0, parseInt(pct.value, 10) || 0);
+    } else if (nrb.wishMode === 7) {
+      const sp = document.getElementById('cfgW7StopPowerB');
+      if (sp) nrb.wish7StopPowerB = Math.max(0, Math.min(999, parseInt(sp.value, 10) || 0));
     }
 
     nrb.sellIds = U.parseIdInput(document.getElementById('cfgSellIds').value);

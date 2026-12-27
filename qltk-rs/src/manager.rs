@@ -8,6 +8,7 @@ use nro_state::ServerList;
 use tokio::sync::mpsc;
 
 use crate::batch::BatchRuntime;
+use crate::captcha_ops::CaptchaGate;
 use crate::items::{load_item_catalog, ItemCatalogEntry};
 use crate::model::{
     current_date_ymd, format_vn_hms, format_vn_ymdhms, mask_proxy, BatchSnapshot, PersistedState,
@@ -39,6 +40,7 @@ pub struct AppManager {
     pub http_port: u16,
     pub store: StateStore,
     pub items: Vec<ItemCatalogEntry>,
+    pub captcha_gate: CaptchaGate,
     pub inner: Mutex<ManagerInner>,
 }
 
@@ -68,6 +70,7 @@ impl AppManager {
             http_port,
             store,
             items,
+            captcha_gate: CaptchaGate::default(),
             inner: Mutex::new(ManagerInner {
                 data,
                 runtime,

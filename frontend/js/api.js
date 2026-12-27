@@ -42,6 +42,7 @@
     deleteProxies: (ids) => req('POST', '/api/proxies/delete', { ids: ids || [] }),
 
     saveSettings: (payload) => req('POST', '/api/settings', payload),
+    checkCaptchaKey: (url, apiKey) => req('POST', '/api/captcha/check', { url, apiKey }),
     clearHistory: () => req('POST', '/api/history/clear', {}),
     clearLogs: () => req('POST', '/api/logs/clear', {}),
     trimRam: () => req('POST', '/api/system/trim_ram', {}),

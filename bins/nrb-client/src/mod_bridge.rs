@@ -1,7 +1,7 @@
 //! Clean SSOT bridge connecting `nro-game::GameApp` (real 1-to-1 TeaMobi v250 client)
 //! to `nro_core::ModHost` (`SurvivalGuard`, `MapRouter`, `CaptchaSender`, `NrbWishPlugin`, `ModIpc`).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::sync::Arc;
 
@@ -11,7 +11,7 @@ use nro_core::{CaptchaSender, IpcHostAction, ModHost, SurvivalGuard};
 use nro_game::gen::{Char, ChatPopup, GameCanvas, GameScr, Menu, MsgDlg};
 use nro_game::platform::{
     mFont, mGraphics, send_raw_packet, set_disconnect_tap, set_hud_painter, set_packet_tap,
-    GameViewport,
+    set_service_tx_filter, GameViewport,
 };
 use nro_modkit::{ModConfig, SessionTarget};
 use nro_proto::cmd::Cmd;
@@ -34,6 +34,7 @@ struct HudOverlayState {
 thread_local! {
     static RX_TAP_QUEUE: RefCell<VecDeque<(bool, i8, Vec<u8>)>> = const { RefCell::new(VecDeque::new()) };
     static DISCONNECT_TAP_QUEUE: RefCell<VecDeque<bool>> = const { RefCell::new(VecDeque::new()) };
+    static MANUAL_CAPTCHA_TX: Cell<bool> = const { Cell::new(false) };
     static HUD_OVERLAY: RefCell<HudOverlayState> = const { RefCell::new(HudOverlayState {
         show: true,
         line1: String::new(),
@@ -67,6 +68,7 @@ impl ModBridge {
 
         RX_TAP_QUEUE.with(|q| q.borrow_mut().clear());
         DISCONNECT_TAP_QUEUE.with(|q| q.borrow_mut().clear());
+        MANUAL_CAPTCHA_TX.with(|f| f.set(false));
         HUD_OVERLAY.with(|h| {
             let mut b = h.borrow_mut();
             b.show = show_hud;
@@ -93,6 +95,13 @@ impl ModBridge {
                 }
                 dq.push_back(is_main);
             });
+        })));
+
+        set_service_tx_filter(Some(Box::new(|cmd| {
+            if cmd == Cmd::MOB_CAPTCHA {
+                MANUAL_CAPTCHA_TX.with(|f| f.set(true));
+            }
+            true
         })));
 
         set_hud_painter(Some(Box::new(paint_nrb_hud_overlay)));
@@ -134,6 +143,10 @@ impl ModBridge {
             };
             drained += 1;
             self.process_tapped_packet(cmd, data, now_ms);
+        }
+
+        if MANUAL_CAPTCHA_TX.with(|f| f.replace(false)) {
+            self.host.on_captcha_manual();
         }
 
         self.host.tick(frame_tick, now_ms);
@@ -271,6 +284,7 @@ impl ModBridge {
                     self.host.on_captcha_image(png_bytes, challenge);
                 }
                 MobCaptchaPacket::Exploded => self.host.on_captcha_exploded(),
+                MobCaptchaPacket::Other { sub: 1 } => self.host.on_captcha_wrong(),
                 MobCaptchaPacket::Other { .. } => {}
             },
             RxPacket::Shop(s) => self.host.on_shop_received(s.shop_type),
@@ -341,6 +355,7 @@ impl ModBridge {
     pub fn shutdown(&mut self) {
         set_packet_tap(None);
         set_disconnect_tap(None);
+        set_service_tx_filter(None);
         set_hud_painter(None);
         self.host.shutdown();
     }
