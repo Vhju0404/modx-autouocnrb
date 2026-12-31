@@ -129,6 +129,40 @@ impl AppManager {
         }
     }
 
+    pub fn record_intrinsic(&self, account_id: &str, raw_info: &str, is_reroll: bool) {
+        let info = raw_info.trim();
+        if account_id.is_empty() || info.is_empty() {
+            return;
+        }
+        let mut need_save = false;
+        let mut log_line: Option<String> = None;
+        if let Ok(mut g) = self.inner.lock() {
+            if let Some(s) = g.runtime.get_mut(account_id) {
+                s.intrinsic = info.to_string();
+            }
+            if let Some(acc) = g.data.accounts.iter_mut().find(|a| a.id == account_id) {
+                if acc.last_intrinsic != info {
+                    let prev = acc.last_intrinsic.clone();
+                    acc.last_intrinsic = info.to_string();
+                    need_save = true;
+                    log_line = Some(if !prev.is_empty() {
+                        format!("[NỘI TẠI MỚI][{}] {} -> {}", acc.username, prev, info)
+                    } else if is_reroll {
+                        format!("[NỘI TẠI MỚI][{}] {}", acc.username, info)
+                    } else {
+                        format!("[NỘI TẠI][{}] {}", acc.username, info)
+                    });
+                }
+            }
+        }
+        if need_save {
+            let _ = self.save_current();
+        }
+        if let Some(line) = log_line {
+            self.push_log(line);
+        }
+    }
+
     pub fn save_current(&self) -> Result<(), String> {
         let snap = {
             let g = self.inner.lock().map_err(|_| "lock poisoned".to_string())?;
@@ -174,7 +208,7 @@ impl AppManager {
                     total_wishes: a.nrb.total_wishes,
                     wish6_done: a.nrb.wish6_done,
                     next_wish_at_ms: a.nrb.next_wish_at_ms,
-                    intrinsic: r.intrinsic,
+                    intrinsic: if !r.intrinsic.is_empty() { r.intrinsic } else { a.last_intrinsic.clone() },
                     pet_skills: r.pet_skills,
                     nrb: a.nrb.clone(),
                 }

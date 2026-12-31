@@ -223,3 +223,47 @@ fn api_contract_import_edit_config_batch_proxy_and_history_csv() {
     assert_eq!(mgr.snapshot_accounts()[0].status, "stopped");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn intrinsic_persists_across_restart_and_survives_bulk_config_apply() {
+    let dir = std::env::temp_dir().join(format!("nrb_intr_test_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mgr1 = AppManager::new(dir.clone(), 0, 0);
+    let (c1, _) = dispatch_api(
+        &mgr1,
+        "POST",
+        "/api/accounts/import",
+        "",
+        br#"{"text":"sp3_acc1|pw1|17\nsp3_acc2|pw2|17","serverIndex":17}"#,
+    );
+    assert_eq!(c1, 200);
+    let accs = mgr1.snapshot_accounts();
+    assert_eq!(accs.len(), 2);
+    assert_eq!(accs[0].server_name, "Super 3");
+    let id1 = accs[0].id.clone();
+    let id2 = accs[1].id.clone();
+
+    mgr1.record_intrinsic(&id1, "[Namek] Trị thương +45% tốc độ hồi phục", true);
+    assert_eq!(
+        mgr1.snapshot_accounts()[0].intrinsic,
+        "[Namek] Trị thương +45% tốc độ hồi phục"
+    );
+
+    // Bulk apply config to both accounts must NEVER wipe acc1's received intrinsic or copy it to acc2
+    let cfg_body = serde_json::json!({
+        "ids": [id1, id2],
+        "nrb": { "enabled": true, "wishMode": 2, "intrinsicTarget": "nm_heal", "intrinsicMinPct": 40 },
+        "targetFps": 30,
+        "gameSpeed": 1.0
+    })
+    .to_string();
+    let (cc, _) = dispatch_api(&mgr1, "POST", "/api/accounts/config", "", cfg_body.as_bytes());
+    assert_eq!(cc, 200);
+
+    // Restart AppManager from disk -> received intrinsic MUST survive reload!
+    let mgr2 = AppManager::new(dir.clone(), 0, 0);
+    let snap2 = mgr2.snapshot_accounts();
+    assert_eq!(snap2[0].intrinsic, "[Namek] Trị thương +45% tốc độ hồi phục");
+    assert_eq!(snap2[1].intrinsic, "");
+    let _ = std::fs::remove_dir_all(&dir);
+}

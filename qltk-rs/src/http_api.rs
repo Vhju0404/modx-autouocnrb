@@ -53,10 +53,32 @@ pub fn dispatch_api(
                     "httpPort": mgr.http_port,
                     "hubPort": mgr.hub_port,
                     "today": current_date_ymd(),
-                    "version": "1.1.0"
+                    "version": crate::updater::APP_VERSION
                 }
             }))
         }
+        ("GET", "/api/update/check") => match crate::updater::fetch_latest_release() {
+            Ok(info) => {
+                let has_update = crate::updater::is_newer_version(
+                    crate::updater::APP_VERSION,
+                    &info.latest_tag,
+                );
+                ok(json!({
+                    "ok": true,
+                    "currentVersion": crate::updater::APP_VERSION,
+                    "latestTag": info.latest_tag,
+                    "hasUpdate": has_update,
+                    "downloadUrl": info.download_url,
+                    "sizeMb": info.size_mb,
+                    "notes": info.notes
+                }))
+            }
+            Err(e) => ok(json!({
+                "ok": false,
+                "currentVersion": crate::updater::APP_VERSION,
+                "error": e
+            })),
+        },
         ("GET", "/api/catalogs") => {
             let servers: Vec<Value> = SERVERS
                 .iter()

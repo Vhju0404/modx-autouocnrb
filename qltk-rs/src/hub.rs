@@ -96,11 +96,8 @@ async fn handle_conn(mgr: Arc<AppManager>, sock: TcpStream) {
             "nrb_intrinsic" => {
                 let aid = val.get("accountId").and_then(|v| v.as_str()).unwrap_or("");
                 let info = val.get("info").and_then(|v| v.as_str()).unwrap_or("");
-                if let Ok(mut g) = mgr.inner.lock() {
-                    if let Some(s) = g.runtime.get_mut(aid) {
-                        s.intrinsic = info.to_string();
-                    }
-                }
+                let is_reroll = val.get("isReroll").and_then(|v| v.as_bool()).unwrap_or(false);
+                mgr.record_intrinsic(aid, info, is_reroll);
             }
             "nrb_pet" => {
                 let aid = val.get("accountId").and_then(|v| v.as_str()).unwrap_or("");
@@ -294,9 +291,15 @@ fn handle_state(mgr: &Arc<AppManager>, val: &Value) {
 
 fn handle_nrb_progress(mgr: &Arc<AppManager>, val: &Value) {
     let aid = val.get("accountId").and_then(|v| v.as_str()).unwrap_or("");
+    let intr = val.get("intrinsic").and_then(|v| v.as_str()).unwrap_or("").trim();
+    let last_wish_num = val.get("lastWishNum").and_then(|v| v.as_u64()).unwrap_or(0) as u8;
+    if !intr.is_empty() {
+        mgr.record_intrinsic(aid, intr, last_wish_num == 2);
+    }
     let mut need_save = false;
     let mut wish_incremented: Option<String> = None;
     if let Ok(mut g) = mgr.inner.lock() {
+        let mut live_intr = intr.to_string();
         if let Some(s) = g.runtime.get_mut(aid) {
             s.nrb_state = val.get("state").and_then(|v| v.as_str()).unwrap_or("").to_string();
             s.reason = val.get("reason").and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -304,11 +307,16 @@ fn handle_nrb_progress(mgr: &Arc<AppManager>, val: &Value) {
             s.pouch_qty = val.get("pouchQty").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
             s.free_slots = val.get("freeSlots").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
             s.session_wishes = val.get("sessionWishes").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-            if let Some(intr) = val.get("intrinsic").and_then(|v| v.as_str()) {
-                if !intr.is_empty() { s.intrinsic = intr.to_string(); }
+            if !intr.is_empty() {
+                s.intrinsic = intr.to_string();
+            } else if !s.intrinsic.is_empty() {
+                live_intr = s.intrinsic.clone();
             }
         }
         if let Some(acc) = g.data.accounts.iter_mut().find(|a| a.id == aid) {
+            if live_intr.is_empty() && !acc.last_intrinsic.is_empty() {
+                live_intr = acc.last_intrinsic.clone();
+            }
             let daily = val.get("dailyWishes").and_then(|v| v.as_u64()).unwrap_or(acc.nrb.daily_wishes as u64) as u32;
             let total = val.get("totalWishes").and_then(|v| v.as_u64()).unwrap_or(acc.nrb.total_wishes as u64) as u32;
             let w6 = val.get("wish6Done").and_then(|v| v.as_bool()).unwrap_or(acc.nrb.wish6_done);
@@ -319,7 +327,13 @@ fn handle_nrb_progress(mgr: &Arc<AppManager>, val: &Value) {
                 || next_cd != acc.nrb.next_wish_at_ms
             {
                 if total > acc.nrb.total_wishes {
-                    wish_incremented = Some(format!("Ước lượt #{} (ngày {}/30)", total, daily));
+                    let is_intr_wish = last_wish_num == 2 || (last_wish_num == 0 && acc.nrb.wish_mode == 2);
+                    let detail = if is_intr_wish && !live_intr.is_empty() {
+                        format!("Ước lượt #{} (ngày {}/30) · Nội tại: {}", total, daily, live_intr)
+                    } else {
+                        format!("Ước lượt #{} (ngày {}/30)", total, daily)
+                    };
+                    wish_incremented = Some(detail);
                 }
                 acc.nrb.daily_wishes = daily;
                 acc.nrb.total_wishes = total;
@@ -340,6 +354,10 @@ fn handle_nrb_progress(mgr: &Arc<AppManager>, val: &Value) {
 fn handle_nrb_done(mgr: &Arc<AppManager>, val: &Value) {
     let aid = val.get("accountId").and_then(|v| v.as_str()).unwrap_or("");
     let reason = val.get("reason").and_then(|v| v.as_str()).unwrap_or("Hoàn tất");
+    let intr = val.get("intrinsic").and_then(|v| v.as_str()).unwrap_or("").trim();
+    if !intr.is_empty() {
+        mgr.record_intrinsic(aid, intr, false);
+    }
     if let Ok(mut g) = mgr.inner.lock() {
         if let Some(s) = g.runtime.get_mut(aid) {
             s.status = "done".into();

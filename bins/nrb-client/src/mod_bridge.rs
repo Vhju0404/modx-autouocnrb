@@ -29,6 +29,7 @@ struct HudOverlayState {
     line1: String,
     line2: String,
     line3: String,
+    line4: String,
 }
 
 thread_local! {
@@ -40,6 +41,7 @@ thread_local! {
         line1: String::new(),
         line2: String::new(),
         line3: String::new(),
+        line4: String::new(),
     }) };
 }
 
@@ -75,6 +77,7 @@ impl ModBridge {
             b.line1.clear();
             b.line2.clear();
             b.line3.clear();
+            b.line4.clear();
         });
 
         set_packet_tap(Some(Box::new(|is_main, cmd, data| {
@@ -256,6 +259,9 @@ impl ModBridge {
             RxPacket::ServerNotice { text, .. } | RxPacket::BigMessage { text, .. } => {
                 self.host.on_server_info(text);
             }
+            RxPacket::WorldChatNotice(w) if w.sender.trim().is_empty() && !w.text.trim().is_empty() => {
+                self.host.on_server_info(&w.text);
+            }
             RxPacket::SecondLogin { wait_secs } if *wait_secs > 0 => {
                 self.host.on_server_info(&format!("Xin chờ {} giây", wait_secs));
             }
@@ -349,6 +355,8 @@ impl ModBridge {
             b.line1 = format!("{} - M{} K{} - {}FPS", name, map_id, zone_id, self.measured_fps);
             b.line2 = format!("SM {} - Tui: {} - Trong: {}", sm, pouch, free);
             b.line3 = self.host.hud_status.replace('—', "-");
+            let intr = self.host.state.ui.special_skill.current_info.trim();
+            b.line4 = if intr.is_empty() { String::new() } else { format!("NT: {}", intr) };
         });
     }
 
@@ -388,10 +396,11 @@ fn paint_nrb_hud_overlay(g: CsRef<mGraphics>) {
             return;
         }
         let lw = GameViewport::get_LogicalWidth();
-        let box_w = 186i32.min((lw - 44).max(120));
+        let has_line4 = !b.line4.is_empty();
+        let box_w = 216i32.min((lw - 44).max(120));
         let box_x = (lw - box_w - 36).max(4);
         let box_y = 4i32;
-        let box_h = 44i32;
+        let box_h = if has_line4 { 57i32 } else { 44i32 };
         mGraphics::reset(&g);
         mGraphics::fillRect_color(&g, box_x, box_y, box_w, box_h, 0x090F1E, 180);
         mGraphics::fillRect_color(&g, box_x, box_y, box_w, box_h, 0x090F1E, 180);
@@ -410,6 +419,9 @@ fn paint_nrb_hud_overlay(g: CsRef<mGraphics>) {
         }
         if !f_st.is_null() && !b.line3.is_empty() {
             mFont::drawString(&f_st, g.clone(), CsStr::from(b.line3.as_str()), box_x + 5, box_y + 29, 0);
+        }
+        if has_line4 && !f_yel.is_null() {
+            mFont::drawString(&f_yel, g.clone(), CsStr::from(b.line4.as_str()), box_x + 5, box_y + 42, 0);
         }
         mGraphics::reset(&g);
     });

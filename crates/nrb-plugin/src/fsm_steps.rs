@@ -234,12 +234,18 @@ impl NrbWishPlugin {
         }
         let now = ctx.now_ms;
         if ctx.state.ui.item_confirm_seq != self.last_use_confirm_seq {
-            if let Some((action, where_loc, idx, _)) = ctx.state.ui.pending_item_confirm.clone() {
-                if action == 0 && ctx.gate.try_pass(ActionChannel::Item, now) {
+            if let Some((action, where_loc, idx, info)) = ctx.state.ui.pending_item_confirm.clone() {
+                if ctx.gate.try_pass(ActionChannel::Item, now) {
                     self.last_use_confirm_seq = ctx.state.ui.item_confirm_seq;
                     ctx.state.ui.pending_item_confirm = None;
-                    ctx.tx_queue.push_packet(&tx_world::use_item(3, where_loc, idx, -1));
-                    self.state_entered_ms = now;
+                    ctx.ipc.log(&format!(
+                        "[NRB] Xác nhận mở túi action={} where={} idx={} info={:?}",
+                        action, where_loc, idx, info
+                    ));
+                    if action == 0 || action == 3 {
+                        ctx.tx_queue.push_packet(&tx_world::use_item(3, where_loc, idx, -1));
+                        self.state_entered_ms = now;
+                    }
                 }
                 return;
             }
@@ -423,12 +429,18 @@ impl NrbWishPlugin {
             return;
         }
         if ctx.state.ui.item_confirm_seq != self.last_use_confirm_seq {
-            if let Some((action, where_loc, idx, _)) = ctx.state.ui.pending_item_confirm.clone() {
-                if action == 0 && ctx.gate.try_pass(ActionChannel::Item, now) {
+            if let Some((action, where_loc, idx, info)) = ctx.state.ui.pending_item_confirm.clone() {
+                if ctx.gate.try_pass(ActionChannel::Item, now) {
                     self.last_use_confirm_seq = ctx.state.ui.item_confirm_seq;
                     ctx.state.ui.pending_item_confirm = None;
-                    ctx.tx_queue.push_packet(&tx_world::use_item(3, where_loc, idx, -1));
-                    self.state_entered_ms = now;
+                    ctx.ipc.log(&format!(
+                        "[NRB] Xác nhận gọi Rồng action={} where={} idx={} info={:?}",
+                        action, where_loc, idx, info
+                    ));
+                    if action == 0 || action == 3 {
+                        ctx.tx_queue.push_packet(&tx_world::use_item(3, where_loc, idx, -1));
+                        self.state_entered_ms = now;
+                    }
                 }
                 return;
             }
@@ -439,6 +451,14 @@ impl NrbWishPlugin {
                 return;
             }
             if now - self.state_entered_ms > 15_000 {
+                ctx.ipc.log(&format!(
+                    "[NRB] Chờ menu Rồng Băng quá 15s (retry={}, menu_seq={}/{}, confirm_seq={}/{})",
+                    self.state_retries + 1,
+                    ctx.state.ui.menu_seq,
+                    base_seq,
+                    ctx.state.ui.item_confirm_seq,
+                    self.last_use_confirm_seq
+                ));
                 self.wait_menu_seq = None;
                 self.state_retries = self.state_retries.saturating_add(1);
                 if self.state_retries >= 2 {
@@ -457,6 +477,8 @@ impl NrbWishPlugin {
         if ctx.gate.try_pass(ActionChannel::Item, now) {
             self.wait_menu_seq = Some(ctx.state.ui.menu_seq);
             self.state_entered_ms = now;
+            let raw_ui = ctx.state.inventory.bag.get(idx_1star as usize).and_then(|s| s.as_ref()).map(|it| it.index_ui).unwrap_or(-1);
+            ctx.ipc.log(&format!("[NRB] Gửi dùng Ngọc 1★ [925] slot={} (index_ui={}) map={} K{}", idx_1star, raw_ui, ctx.state.world.map_id, ctx.state.world.zone_id));
             ctx.tx_queue.push_packet(&tx_world::use_item(0, 1, idx_1star, -1));
             self.last_reason = "Đang gọi Rồng Băng (Ngọc 1★ [925])".to_string();
         }
@@ -552,6 +574,8 @@ impl NrbWishPlugin {
                 wish_num, sel, chosen_lbl, menu.options
             ));
             self.active_wish_num = wish_num;
+            self.wish_start_intrinsic_seq = ctx.state.ui.special_skill.info_seq;
+            self.wish_start_intrinsic = ctx.state.ui.special_skill.current_info.clone();
             self.last_notice_outcome = ServerNoticeKind::None;
             ctx.state.ui.menu = None;
             ctx.tx_queue.push_packet(&if menu.use_cmd22 {
@@ -565,13 +589,33 @@ impl NrbWishPlugin {
 
     pub(crate) fn tick_post_wish_verify(&mut self, ctx: &mut ModContext) {
         let now = ctx.now_ms;
+        let intr_updated = ctx.state.ui.special_skill.info_seq > self.wish_start_intrinsic_seq
+            && !ctx.state.ui.special_skill.current_info.is_empty();
         let wish_done_signal = matches!(self.last_notice_outcome, ServerNoticeKind::WishSuccess)
-            || !has_full_nrb_set(&ctx.state.inventory);
-        if wish_done_signal || now - self.state_entered_ms >= 3_500 {
+            || !has_full_nrb_set(&ctx.state.inventory)
+            || (self.active_wish_num == 2 && intr_updated);
+        let timed_out = now - self.state_entered_ms >= 3_500;
+
+        // For Wish 2 (Thay đổi Nội tại), bag consumption (`-36`) can arrive before `cmd=112`.
+        // Wait briefly for the fresh `cmd=112` intrinsic packet so CheckGoal & QLTK record the NEW intrinsic!
+        if self.active_wish_num == 2 && wish_done_signal && !intr_updated && !timed_out {
+            self.last_reason = "Đang nhận kết quả Nội tại mới...".to_string();
+            return;
+        }
+
+        if wish_done_signal || timed_out {
             if wish_done_signal {
+                self.maybe_emit_intrinsic(ctx);
                 self.record_wish_completed(ctx, self.active_wish_num);
                 self.last_notice_outcome = ServerNoticeKind::None;
-                self.transition(ctx, NrbState::CheckGoal, "Xác nhận xong 1 lần ước");
+                let next_reason = if self.active_wish_num == 2
+                    && !ctx.state.ui.special_skill.current_info.is_empty()
+                {
+                    format!("Nhận NT: {}", ctx.state.ui.special_skill.current_info)
+                } else {
+                    "Xác nhận xong 1 lần ước".to_string()
+                };
+                self.transition(ctx, NrbState::CheckGoal, &next_reason);
             } else {
                 self.transition(ctx, NrbState::CheckGoal, "Kiểm lại trạng thái sau ước");
             }

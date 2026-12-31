@@ -259,7 +259,25 @@ unsafe fn build_cfg_controls(hwnd: isize, c: &mut NrbCfgCtx) {
     if c.target_ids.len() != 1 { EnableWindow(c.btn_scan, 0); }
     c.lbl_pct = create_ctrl(hwnd, "STATIC", "Điều kiện giữ khi chỉ số >= (%):", SS_LEFT, 0, 28, 393, 198, 20, 0, fb);
     c.ed_pct = create_ctrl(hwnd, "EDIT", &nrb.intrinsic_min_pct.to_string(), ES_NUMBER | WS_TABSTOP, WS_EX_CLIENTEDGE, 232, 390, 68, 23, 0, f);
-    c.lbl_pct_note = create_ctrl(hwnd, "STATIC", "Khớp đúng nội tại đã chọn & phần trăm >= ngưỡng sẽ dừng báo Done.", SS_LEFT | crate::win32_gui::SS_NOPREFIX, 0, 310, 393, 530, 20, 0, f);
+    let init_intr_note = if c.target_ids.len() == 1 {
+        let aid = &c.target_ids[0];
+        let known = c.mgr.inner.lock().ok().map(|g| {
+            let live = g.runtime.get(aid).map(|s| s.intrinsic.clone()).unwrap_or_default();
+            if !live.is_empty() {
+                live
+            } else {
+                g.data.accounts.iter().find(|a| &a.id == aid).map(|a| a.last_intrinsic.clone()).unwrap_or_default()
+            }
+        }).unwrap_or_default();
+        if !known.is_empty() {
+            format!("Nội tại nhận được: {}", known)
+        } else {
+            "Khớp đúng nội tại đã chọn & phần trăm >= ngưỡng sẽ dừng báo Done.".into()
+        }
+    } else {
+        "Khớp đúng nội tại đã chọn & phần trăm >= ngưỡng sẽ dừng báo Done.".into()
+    };
+    c.lbl_pct_note = create_ctrl(hwnd, "STATIC", &init_intr_note, SS_LEFT | crate::win32_gui::SS_NOPREFIX, 0, 310, 393, 530, 20, 0, f);
 
     // Wish 3/4/5 description label
     c.lbl_w_desc = create_ctrl(hwnd, "STATIC", "", SS_LEFT | crate::win32_gui::SS_NOPREFIX, 0, 28, 362, 814, 52, 0, f);
@@ -392,6 +410,7 @@ unsafe fn handle_cfg_command(hwnd: isize, c: &mut NrbCfgCtx, id: usize, code: u1
                         }
                     }
                     if !live_intr.is_empty() {
+                        set_text(c.lbl_pct_note, &format!("Nội tại nhận được: {}", live_intr));
                         let f_live = nro_modkit::fold_vi(&live_intr);
                         if let Some((idx, _)) = INTRINSIC_CATALOG.iter().enumerate().find(|(_, it)| f_live.contains(&nro_modkit::fold_vi(it.match_phrase))) {
                             cb_set_sel(c.cb_intr, idx as i32);

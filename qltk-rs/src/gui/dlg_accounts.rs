@@ -252,6 +252,7 @@ unsafe fn save_single_account(hwnd: isize, ctx: &AddEditCtx) -> bool {
             game_speed: speed,
             launch_mode: mode.into(),
             nrb,
+            ..Default::default()
         };
         g.runtime.insert(id, RuntimeSlot::idle());
         g.data.accounts.push(entry);

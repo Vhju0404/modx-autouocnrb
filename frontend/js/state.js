@@ -29,7 +29,7 @@
     },
     defaultNrb: null,
     batch: { running: false, mode: 'hidden', maxThreads: 5, fromIdx: 1, toIdx: 0, activeCount: 0, statusText: 'Đang nghỉ' },
-    system: { ramMb: 0, httpPort: 20345, hubPort: 20344, today: '', version: '1.1.0' },
+    system: { ramMb: 0, httpPort: 20345, hubPort: 20344, today: '', version: '1.1.1' },
     online: false
   };
 

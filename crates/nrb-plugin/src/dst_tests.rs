@@ -636,3 +636,101 @@ fn dst_wish7_power_guards_dynamic_opt5_click_and_wish6_absent_fallback() {
     assert_eq!(f_w3[0].payload[2], 2, "must click opt[2] = Điều ước 3, NEVER opt[5] = Điều ước 7");
     assert!(p_w3.cfg.wish6_done);
 }
+
+#[test]
+fn dst_wish2_waits_for_fresh_intrinsic_packet_before_completing_and_done() {
+    let mut plugin = NrbWishPlugin::new_with_wall_origin(1_790_000_000_000);
+    plugin.cfg.wish_mode = 2;
+    plugin.cfg.prefer_wish6 = false;
+    plugin.cfg.intrinsic_target = "nm_heal".into();
+    plugin.cfg.intrinsic_min_pct = 30;
+    plugin.state = NrbState::SelectWish;
+
+    let mut st = make_ready_state(MAP_KAME, 0);
+    for (i, &id) in NRB_STAR_IDS.iter().enumerate() {
+        st.inventory.bag[i] = Some(make_item(id, 1, i as i8, &[]));
+    }
+    st.ui.special_skill.info_seq = 1;
+    st.ui.special_skill.current_info = "[Namek] Chiêu đấm Demon +10% sát thương".into();
+    st.ui.menu_seq += 1;
+    st.ui.menu = Some(MenuState {
+        npc_id: NPC_ICE_DRAGON,
+        chat: LIVE_SV1_CHAT.into(),
+        options: [1, 2, 3, 4, 5, 7].iter().map(|n| format!("Điều\nước {}", n)).collect(),
+        menu_ids: vec![],
+        is_magic_tree: false,
+        use_cmd22: false,
+    });
+
+    let mut gate = ActionGate::new();
+    let mut lease = ControlLease::new();
+    let mut nav = MockNav { busy: false, target: None };
+    let mut tx = TxQueue::new();
+
+    // Select Wish 2 -> transitions to PostWishVerify and snapshots wish_start_intrinsic_seq=1
+    step_plugin(&mut plugin, &mut st, &mut gate, &mut lease, &mut nav, &mut tx, 5_000);
+    let f = tx.drain_all();
+    assert_eq!(f.len(), 1);
+    assert_eq!(f[0].cmd, Cmd::CONFIRM_MENU);
+    assert_eq!(f[0].payload[2], 1);
+    assert_eq!(plugin.state, NrbState::PostWishVerify);
+
+    // T+300ms: bag drops 7 stars BEFORE cmd=112 arrives -> MUST stay in PostWishVerify waiting!
+    for i in 0..7 {
+        st.inventory.bag[i] = None;
+    }
+    step_plugin(&mut plugin, &mut st, &mut gate, &mut lease, &mut nav, &mut tx, 5_300);
+    assert_eq!(plugin.state, NrbState::PostWishVerify, "must wait for fresh cmd=112 intrinsic before CheckGoal");
+    assert_eq!(plugin.session_wishes, 0);
+
+    // T+700ms: server pushes cmd=112 with the NEW rolled intrinsic -> records wish & jumps to CheckGoal -> Done!
+    st.ui.special_skill.info_seq = 2;
+    st.ui.special_skill.current_info = "[Namek] Trị thương +42% tốc độ hồi phục".into();
+    step_plugin(&mut plugin, &mut st, &mut gate, &mut lease, &mut nav, &mut tx, 5_700);
+    assert_eq!(plugin.session_wishes, 1);
+    assert_eq!(plugin.state, NrbState::CheckGoal);
+    assert!(plugin.last_reason.contains("Trị thương +42%"));
+
+    step_plugin(&mut plugin, &mut st, &mut gate, &mut lease, &mut nav, &mut tx, 5_800);
+    assert_eq!(plugin.state, NrbState::Done);
+    assert!(plugin.last_reason.contains("Đúng nội tại: [Namek] Trị thương +42%"));
+}
+
+#[test]
+fn dst_summon_wait_until_tomorrow_notice_finishes_done_immediately() {
+    assert_eq!(classify_server_notice("Hãy chờ đến ngày mai"), ServerNoticeKind::DailyLimit);
+    let mut plugin = NrbWishPlugin::new();
+    plugin.cfg.enabled = true;
+    plugin.cfg.wish_mode = 2;
+    plugin.state = NrbState::SummonDragon;
+
+    let mut st = make_ready_state(MAP_KAME, 11);
+    let mut gate = ActionGate::new();
+    let mut lease = ControlLease::new();
+    let mut nav = MockNav { busy: false, target: None };
+    let mut tx = TxQueue::new();
+    let mut eco = EcoRender::default();
+    let mut cfg = ModConfig::default();
+    let mut hud = String::new();
+    let mut relog = false;
+    let mut ipc = ModIpc::new();
+    let world = DummyWorld;
+    let mut ctx = ModContext {
+        state: &mut st,
+        gate: &mut gate,
+        lease: &mut lease,
+        eco: &mut eco,
+        config: &mut cfg,
+        ipc: &mut ipc,
+        tx_queue: &mut tx,
+        world: &world,
+        nav: Some(&mut nav),
+        now_ms: 5_000,
+        relog_requested: &mut relog,
+        hud_status: &mut hud,
+    };
+    plugin.on_server_info(&mut ctx, "Hãy chờ đến ngày mai");
+    assert_eq!(plugin.state, NrbState::Done);
+    assert_eq!(plugin.cfg.daily_wishes, 30);
+    assert!(plugin.last_reason.contains("Hãy chờ đến ngày mai"));
+}

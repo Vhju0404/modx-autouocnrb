@@ -66,6 +66,8 @@ pub struct NrbWishPlugin {
     pub(crate) last_status_emit_ms: i64,
     pub(crate) wall_origin_ms: i64,
     pub(crate) last_emitted_intrinsic_seq: u64,
+    pub(crate) wish_start_intrinsic_seq: u64,
+    pub(crate) wish_start_intrinsic: String,
     pub(crate) last_keepalive_ms: i64,
     pub(crate) last_use_confirm_seq: u64,
 }
@@ -110,6 +112,8 @@ impl NrbWishPlugin {
             last_status_emit_ms: 0,
             wall_origin_ms,
             last_emitted_intrinsic_seq: 0,
+            wish_start_intrinsic_seq: 0,
+            wish_start_intrinsic: String::new(),
             last_keepalive_ms: 0,
             last_use_confirm_seq: 0,
         }
@@ -184,6 +188,7 @@ impl NrbWishPlugin {
         m.insert("dailyWishes".into(), Value::from(self.cfg.daily_wishes));
         m.insert("totalWishes".into(), Value::from(self.cfg.total_wishes));
         m.insert("wish6Done".into(), Value::Bool(self.cfg.wish6_done));
+        m.insert("intrinsic".into(), Value::String(ctx.state.ui.special_skill.current_info.clone()));
         ctx.ipc.send_event("nrb_done", m);
     }
 
@@ -219,6 +224,7 @@ impl NrbWishPlugin {
         m.insert("pouchQty".into(), Value::from(ctx.state.inventory.bag_qty(ITEM_NRB_POUCH)));
         m.insert("freeSlots".into(), Value::from(ctx.state.inventory.free_bag_slots()));
         m.insert("hasFullSet".into(), Value::Bool(has_full_nrb_set(&ctx.state.inventory)));
+        m.insert("lastWishNum".into(), Value::from(self.active_wish_num));
         m.insert("intrinsic".into(), Value::String(ctx.state.ui.special_skill.current_info.clone()));
         ctx.ipc.send_event("nrb_progress", m);
     }
@@ -247,9 +253,18 @@ impl NrbWishPlugin {
     pub(crate) fn maybe_emit_intrinsic(&mut self, ctx: &mut ModContext) {
         let seq = ctx.state.ui.special_skill.info_seq;
         if seq != self.last_emitted_intrinsic_seq && !ctx.state.ui.special_skill.current_info.is_empty() {
+            let prev_seq = self.last_emitted_intrinsic_seq;
             self.last_emitted_intrinsic_seq = seq;
+            let info = ctx.state.ui.special_skill.current_info.clone();
+            let is_reroll = prev_seq > 0 && self.active_wish_num == 2;
+            ctx.ipc.log(&format!(
+                "[NRB] {}: {}",
+                if is_reroll { "Nội tại nhận được" } else { "Nội tại hiện tại" },
+                info
+            ));
             let mut im = Map::new();
-            im.insert("info".into(), Value::String(ctx.state.ui.special_skill.current_info.clone()));
+            im.insert("info".into(), Value::String(info));
+            im.insert("isReroll".into(), Value::Bool(is_reroll));
             ctx.ipc.send_event("nrb_intrinsic", im);
         }
     }
@@ -269,8 +284,10 @@ impl NrbWishPlugin {
         }
         match classify_server_notice(text) {
             ServerNoticeKind::DailyLimit => {
-                self.cfg.daily_wishes = DAILY_MAX_WISHES;
-                self.finish_done(ctx, &format!("Server báo hết lượt ngày: {}", text));
+                if matches!(self.state, NrbState::SummonDragon | NrbState::SelectWish | NrbState::PostWishVerify | NrbState::OpenPouch) {
+                    self.cfg.daily_wishes = DAILY_MAX_WISHES;
+                    self.finish_done(ctx, &format!("Server báo hết lượt ngày: {}", text));
+                }
             }
             ServerNoticeKind::CooldownSecs(secs) => {
                 self.cfg.next_wish_at_ms = self.wall_now_ms(ctx.now_ms).saturating_add(secs.saturating_mul(1000));

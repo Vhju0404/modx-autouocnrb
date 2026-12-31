@@ -17,6 +17,7 @@ mod manager;
 mod model;
 mod proxy;
 mod store;
+mod updater;
 mod win32;
 mod win32_gui;
 mod winhttp;
@@ -41,7 +42,10 @@ const MUTEX_NAME: &str = "Local\\ModXHTeamAutoUocNRB_Instance";
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        println!("ModX_HTeam_AutoUocNRB v1.0 (100% Pure Rust Native Win32 QLTK · Win2012R2+)");
+        println!(
+            "ModX_HTeam_AutoUocNRB v{} (100% Pure Rust Native Win32 QLTK · Win2012R2+)",
+            updater::APP_VERSION
+        );
         println!("  --headless             Run headless HTTP + Hub service (no Win32 window)");
         println!("  --http-port <port>     Optional background HTTP API port (default 20345)");
         println!("  --hub-port <port>      IPC Hub port (default 20344)");

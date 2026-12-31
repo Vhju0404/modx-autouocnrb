@@ -16,6 +16,8 @@ pub struct AccountEntry {
     pub target_fps: i32,
     pub game_speed: f64,
     pub launch_mode: String, // "hidden" | "visible"
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub last_intrinsic: String,
     pub nrb: NrbConfig,
 }
 
@@ -31,6 +33,7 @@ impl Default for AccountEntry {
             target_fps: 30,
             game_speed: 1.0,
             launch_mode: "hidden".to_string(),
+            last_intrinsic: String::new(),
             nrb: NrbConfig::default(),
         }
     }

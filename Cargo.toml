@@ -4,6 +4,7 @@ members = [
     "crates/nrb-plugin",
     "bins/nrb-swarm",
     "bins/nrb-client",
+    "bins/nrb-updater",
     "qltk-rs",
 ]
 

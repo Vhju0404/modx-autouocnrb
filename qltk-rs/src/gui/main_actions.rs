@@ -13,11 +13,13 @@ use crate::gui::main_win::{
     MainWinState, ID_BTN_ADD, ID_BTN_ARRANGE, ID_BTN_BATCH, ID_BTN_CFG,
     ID_BTN_CLEAR_LOG, ID_BTN_CLEAR_WARN, ID_BTN_DEL, ID_BTN_EDIT, ID_BTN_HIST, ID_BTN_IMPORT,
     ID_BTN_ITEMS, ID_BTN_PROXY, ID_BTN_RESET_DAY, ID_BTN_SET, ID_BTN_START_HID, ID_BTN_START_VIS,
-    ID_BTN_STOP_ALL, ID_BTN_STOP_SEL, ID_BTN_TRIM_RAM, ID_CHK_PRIVACY,
+    ID_BTN_STOP_ALL, ID_BTN_STOP_SEL, ID_BTN_TRIM_RAM, ID_BTN_UPDATE, ID_CHK_PRIVACY,
 };
+use crate::updater::{self, UpdateInfo};
+use crate::win32::DestroyWindow;
 use crate::win32_gui::{
-    cb_get_sel, get_text, is_checked, lv_get_checked, lv_selected_idx, msg_box, IDYES, MB_ICONINFO,
-    MB_ICONWARNING, MB_OK, MB_YESNO,
+    cb_get_sel, get_text, is_checked, lv_get_checked, lv_selected_idx, msg_box, set_text, IDYES,
+    MB_ICONERROR, MB_ICONINFO, MB_ICONWARNING, MB_OK, MB_YESNO,
 };
 
 pub unsafe fn checked_or_selected_ids(st: &MainWinState) -> Vec<String> {
@@ -150,6 +152,79 @@ pub unsafe fn handle_main_command(hwnd: isize, st: &mut MainWinState, id: usize)
             st.last_log_hash = usize::MAX;
             refresh_main_ui(hwnd, st);
         }
+        ID_BTN_UPDATE => {
+            handle_manual_update_check(hwnd, st);
+        }
         _ => {}
+    }
+}
+
+pub unsafe fn handle_update_available(hwnd: isize, st: &mut MainWinState) {
+    let info = st.pending_update.lock().ok().and_then(|mut g| g.take());
+    let Some(info) = info else { return };
+    set_text(st.btn_update, &format!("Up {}", info.latest_tag));
+    prompt_and_launch_update(hwnd, st, &info);
+}
+
+unsafe fn handle_manual_update_check(hwnd: isize, st: &mut MainWinState) {
+    match updater::fetch_latest_release() {
+        Ok(info) => {
+            if updater::is_newer_version(updater::APP_VERSION, &info.latest_tag) {
+                set_text(st.btn_update, &format!("Up {}", info.latest_tag));
+                prompt_and_launch_update(hwnd, st, &info);
+            } else {
+                let text = format!(
+                    "Bạn đang dùng bản mới nhất v{} (máy chủ: {}).\n\nBạn có muốn chạy update.exe để tải lại/sửa tệp chương trình không?\n(Giữ nguyên 100% tài khoản, proxy và lịch sử trong data/)",
+                    updater::APP_VERSION, info.latest_tag
+                );
+                if msg_box(hwnd, "Kiểm Tra Cập Nhật", &text, MB_YESNO | MB_ICONINFO) == IDYES {
+                    trigger_update_and_exit(hwnd, st, Some(&info));
+                }
+            }
+        }
+        Err(e) => {
+            let text = format!(
+                "Không kiểm tra được bản mới lúc này:\n{}\n\nBạn vẫn muốn mở update.exe thử tải trực tiếp?",
+                e
+            );
+            if msg_box(hwnd, "Kiểm Tra Cập Nhật", &text, MB_YESNO | MB_ICONWARNING) == IDYES {
+                trigger_update_and_exit(hwnd, st, None);
+            }
+        }
+    }
+}
+
+unsafe fn prompt_and_launch_update(hwnd: isize, st: &mut MainWinState, info: &UpdateInfo) {
+    let mut text = format!(
+        "Đã có phiên bản mới: {} (hiện tại v{})",
+        info.latest_tag, updater::APP_VERSION
+    );
+    if !info.size_mb.is_empty() {
+        text.push_str(&format!("\nDung lượng gói: {}", info.size_mb));
+    }
+    if !info.notes.is_empty() {
+        text.push_str(&format!("\nChi tiết: {}", info.notes));
+    }
+    text.push_str("\n\nCập nhật ngay bằng update.exe?\n(100% giữ nguyên danh sách tài khoản, proxy và cài đặt trong data/)");
+    if msg_box(
+        hwnd,
+        "Có Bản Cập Nhật Mới — MOD X Auto Ước NRB",
+        &text,
+        MB_YESNO | MB_ICONINFO,
+    ) == IDYES
+    {
+        trigger_update_and_exit(hwnd, st, Some(info));
+    }
+}
+
+unsafe fn trigger_update_and_exit(hwnd: isize, st: &mut MainWinState, info: Option<&UpdateInfo>) {
+    st.mgr.shutdown_all();
+    match updater::spawn_updater_detached(&st.mgr.base_dir, info) {
+        Ok(()) => {
+            DestroyWindow(hwnd);
+        }
+        Err(e) => {
+            msg_box(hwnd, "Không Mở Được update.exe", &e, MB_OK | MB_ICONERROR);
+        }
     }
 }

@@ -2,17 +2,18 @@
 
 #![cfg(windows)]
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use crate::gui::dlg_nrb_config::show_nrb_config_dialog;
-use crate::gui::main_actions::handle_main_command;
+use crate::gui::main_actions::{handle_main_command, handle_update_available};
 use crate::gui::main_render::{handle_lv_customdraw, paint_header_banner, refresh_main_ui};
 use crate::gui::GuiTheme;
 use crate::manager::AppManager;
+use crate::updater::{self, UpdateInfo};
 use crate::win32::{
     to_wide_null, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-    GetModuleHandleW, MoveWindow, PostQuitMessage, RegisterClassExW, SetForegroundWindow,
-    ShowWindow, TranslateMessage, MSG, RECT, WNDCLASSEXW,
+    GetModuleHandleW, MoveWindow, PostMessageW, PostQuitMessage, RegisterClassExW,
+    SetForegroundWindow, ShowWindow, TranslateMessage, MSG, RECT, WNDCLASSEXW,
 };
 use crate::win32_gui::{
     cb_add, cb_set_sel, create_ctrl, init_common_controls, lv_insert_col, lv_selected_idx,
@@ -23,8 +24,8 @@ use crate::win32_gui::{
     LVS_EX_GRIDLINES, LVS_REPORT, LVS_SHOWSELALWAYS, LoadCursorW, MB_ICONWARNING, MB_YESNO,
     MINMAXINFO, NMHDR, NM_CUSTOMDRAW, NM_DBLCLK, SendMessageW, SetBkMode, SetTimer,
     SetWindowLongPtrW, SS_LEFT, UpdateWindow, WM_CLOSE, WM_COMMAND, WM_CREATE, WM_CTLCOLORSTATIC,
-    WM_DESTROY, WM_GETMINMAXINFO, WM_NOTIFY, WM_PAINT, WM_SIZE, WM_TIMER, WS_CLIPCHILDREN,
-    WS_EX_CLIENTEDGE, WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    WM_DESTROY, WM_GETMINMAXINFO, WM_NOTIFY, WM_PAINT, WM_SIZE, WM_TIMER, WM_USER,
+    WS_CLIPCHILDREN, WS_EX_CLIENTEDGE, WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 
 pub const MAIN_CLASS_NAME: &str = "ModX_NRB_MainClass";
@@ -56,10 +57,12 @@ pub const ID_BTN_TRIM_RAM: usize = 205;
 pub const ID_CHK_PRIVACY: usize = 206;
 pub const ID_BTN_ITEMS: usize = 207;
 pub const ID_BTN_CLEAR_LOG: usize = 208;
+pub const ID_BTN_UPDATE: usize = 209;
 const ID_LV_ACC: usize = 301;
 
 const TIMER_REFRESH: usize = 1;
 const TIMER_SMOKE_EXIT: usize = 2;
+pub const WM_UPDATE_AVAILABLE: u32 = WM_USER + 42;
 
 pub struct MainWinState {
     pub mgr: Arc<AppManager>,
@@ -72,6 +75,7 @@ pub struct MainWinState {
     pub ed_from: isize,
     pub ed_to: isize,
     pub lbl_batch: isize,
+    pub btn_update: isize,
     pub chk_privacy: isize,
     pub lv: isize,
     pub lbl_log_hdr: isize,
@@ -81,6 +85,7 @@ pub struct MainWinState {
     pub row_kinds: Vec<u8>,
     pub header_stats: String,
     pub last_log_hash: usize,
+    pub pending_update: Arc<Mutex<Option<UpdateInfo>>>,
 }
 
 pub fn bring_existing_window_to_front() {
@@ -105,7 +110,10 @@ pub fn run_native_main_window(
         let theme = GuiTheme::new();
         let h_inst = GetModuleHandleW(std::ptr::null());
         let cls = to_wide_null(MAIN_CLASS_NAME);
-        let title = to_wide_null("MOD X · H TEAM — Auto Ước Ngọc Rồng Băng (100% Pure Rust · Win2012R2–Win11)");
+        let title = to_wide_null(&format!(
+            "MOD X · H TEAM — Auto Ước Ngọc Rồng Băng v{} (100% Pure Rust · Win2012R2–Win11)",
+            updater::APP_VERSION
+        ));
 
         let wc = WNDCLASSEXW {
             cb_size: std::mem::size_of::<WNDCLASSEXW>() as u32,
@@ -126,14 +134,16 @@ pub fn run_native_main_window(
         let mut st = Box::new(MainWinState {
             mgr, rt, theme, privacy: false,
             btn_batch: 0, cb_batch_mode: 0, ed_threads: 0, ed_from: 0, ed_to: 0,
-            lbl_batch: 0, chk_privacy: 0, lv: 0, lbl_log_hdr: 0, btn_clear_log: 0, ed_log: 0,
+            lbl_batch: 0, btn_update: 0, chk_privacy: 0, lv: 0, lbl_log_hdr: 0, btn_clear_log: 0, ed_log: 0,
             row_ids: Vec::new(), row_kinds: Vec::new(),
             header_stats: String::new(), last_log_hash: usize::MAX,
+            pending_update: Arc::new(Mutex::new(None)),
         });
 
-        let (w, h) = (1280, 760);
+        let (w, h) = (1360, 760);
         let scr_w = GetSystemMetrics(0).max(1024);
         let scr_h = GetSystemMetrics(1).max(720);
+        let w = w.min(scr_w.saturating_sub(24).max(1040));
         let x = ((scr_w - w) / 2).max(10);
         let y = ((scr_h - h) / 2).max(10);
 
@@ -150,6 +160,21 @@ pub fn run_native_main_window(
         SetTimer(hwnd, TIMER_REFRESH, 700, std::ptr::null());
         if let Some(ms) = smoke_gui_ms {
             SetTimer(hwnd, TIMER_SMOKE_EXIT, ms.clamp(200, 15_000) as u32, std::ptr::null());
+        } else {
+            let upd_slot = Arc::clone(&st.pending_update);
+            let mgr_upd = Arc::clone(&st.mgr);
+            std::thread::spawn(move || {
+                if let Ok(Some(info)) = updater::check_for_update() {
+                    mgr_upd.push_log(format!(
+                        "[UPDATE] Có bản mới {} (đang dùng v{}) — bấm Cập Nhật hoặc đồng ý để tự cập nhật bằng update.exe",
+                        info.latest_tag, updater::APP_VERSION
+                    ));
+                    if let Ok(mut g) = upd_slot.lock() {
+                        *g = Some(info);
+                    }
+                    PostMessageW(hwnd, WM_UPDATE_AVAILABLE, 0, 0);
+                }
+            });
         }
         if open_cfg_for_smoke {
             show_nrb_config_dialog(hwnd, &st.mgr, &st.theme, Vec::new());
@@ -246,6 +271,13 @@ unsafe extern "system" fn main_wnd_proc(hwnd: isize, msg: u32, wp: usize, lp: is
                 return 0;
             }
         }
+        WM_UPDATE_AVAILABLE => {
+            let ptr = GetWindowLongPtrW(hwnd, -21);
+            if ptr != 0 {
+                handle_update_available(hwnd, &mut *(ptr as *mut MainWinState));
+                return 0;
+            }
+        }
         WM_CLOSE => {
             let ptr = GetWindowLongPtrW(hwnd, -21);
             if ptr != 0 {
@@ -314,13 +346,14 @@ unsafe fn build_main_controls(hwnd: isize, st: &mut MainWinState) {
     create_ctrl(hwnd, "STATIC", "Đến #:", SS_LEFT, 0, 440, ROW2_Y + 5, 44, 20, 0, f);
     st.ed_to = create_ctrl(hwnd, "EDIT", "0", ES_NUMBER | WS_TABSTOP, WS_EX_CLIENTEDGE, 486, ROW2_Y + 2, 40, 23, 0, f);
 
-    st.lbl_batch = create_ctrl(hwnd, "STATIC", "Cuốn chiếu: Đang nghỉ", SS_LEFT, 0, 536, ROW2_Y + 5, 250, 20, 0, fb);
+    st.lbl_batch = create_ctrl(hwnd, "STATIC", "Cuốn chiếu: Đang nghỉ", SS_LEFT, 0, 536, ROW2_Y + 5, 210, 20, 0, fb);
 
-    create_ctrl(hwnd, "BUTTON", "Xóa Cờ", BS_PUSHBUTTON | WS_TABSTOP, 0, 796, ROW2_Y, 64, 27, ID_BTN_CLEAR_WARN, f);
-    create_ctrl(hwnd, "BUTTON", "Reset Ngày", BS_PUSHBUTTON | WS_TABSTOP, 0, 866, ROW2_Y, 82, 27, ID_BTN_RESET_DAY, f);
-    create_ctrl(hwnd, "BUTTON", "Xếp Tab", BS_PUSHBUTTON | WS_TABSTOP, 0, 954, ROW2_Y, 68, 27, ID_BTN_ARRANGE, f);
-    create_ctrl(hwnd, "BUTTON", "Dọn RAM", BS_PUSHBUTTON | WS_TABSTOP, 0, 1028, ROW2_Y, 72, 27, ID_BTN_TRIM_RAM, f);
-    st.chk_privacy = create_ctrl(hwnd, "BUTTON", "Ẩn Tên", BS_AUTOCHECKBOX | WS_TABSTOP, 0, 1108, ROW2_Y + 3, 76, 22, ID_CHK_PRIVACY, f);
+    create_ctrl(hwnd, "BUTTON", "Xóa Cờ", BS_PUSHBUTTON | WS_TABSTOP, 0, 752, ROW2_Y, 62, 27, ID_BTN_CLEAR_WARN, f);
+    create_ctrl(hwnd, "BUTTON", "Reset Ngày", BS_PUSHBUTTON | WS_TABSTOP, 0, 820, ROW2_Y, 80, 27, ID_BTN_RESET_DAY, f);
+    create_ctrl(hwnd, "BUTTON", "Xếp Tab", BS_PUSHBUTTON | WS_TABSTOP, 0, 906, ROW2_Y, 66, 27, ID_BTN_ARRANGE, f);
+    create_ctrl(hwnd, "BUTTON", "Dọn RAM", BS_PUSHBUTTON | WS_TABSTOP, 0, 978, ROW2_Y, 70, 27, ID_BTN_TRIM_RAM, f);
+    st.btn_update = create_ctrl(hwnd, "BUTTON", "Cập Nhật", BS_PUSHBUTTON | WS_TABSTOP, 0, 1054, ROW2_Y, 86, 27, ID_BTN_UPDATE, fb);
+    st.chk_privacy = create_ctrl(hwnd, "BUTTON", "Ẩn Tên", BS_AUTOCHECKBOX | WS_TABSTOP, 0, 1146, ROW2_Y + 3, 74, 22, ID_CHK_PRIVACY, f);
 
     st.lv = create_ctrl(
         hwnd, "SysListView32", "",
@@ -332,9 +365,9 @@ unsafe fn build_main_controls(hwnd: isize, st: &mut MainWinState) {
         (LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_CHECKBOXES | LVS_EX_DOUBLEBUFFER) as isize,
     );
     let cols = [
-        ("#", 46), ("Tài Khoản", 140), ("Server", 84), ("Nhân Vật · SM", 128),
-        ("Map · Khu", 116), ("Điều Ước & Điều Kiện", 192), ("Túi [1958] · Ô Trống", 140),
-        ("Ngày / Tổng", 104), ("Proxy", 118), ("Trạng Thái Live", 180),
+        ("#", 40), ("Tài Khoản", 124), ("Server", 78), ("Nhân Vật · SM", 118),
+        ("Map · Khu", 104), ("Điều Ước & Điều Kiện", 168), ("Nội Tại Nhận Được", 195),
+        ("Túi [1958] · Ô", 112), ("Ngày / Tổng", 96), ("Proxy", 104), ("Trạng Thái Live", 180),
     ];
     for (i, (title, w)) in cols.iter().enumerate() {
         lv_insert_col(st.lv, i as i32, title, *w);
@@ -364,7 +397,7 @@ unsafe fn layout_main_controls(hwnd: isize, st: &MainWinState) {
     MoveWindow(st.btn_clear_log, cw - 92, log_hdr_y - 1, 80, 23, 1);
     MoveWindow(st.ed_log, 12, log_y, cw - 24, LOG_H, 1);
 
-    let fixed_cols = 46 + 140 + 84 + 128 + 116 + 192 + 140 + 104 + 118 + 26;
-    let last_w = (cw - 24 - fixed_cols).max(160);
-    SendMessageW(st.lv, LVM_SETCOLUMNWIDTH, 9, last_w as isize);
+    let fixed_cols = 40 + 124 + 78 + 118 + 104 + 168 + 195 + 112 + 96 + 104 + 26;
+    let last_w = (cw - 24 - fixed_cols).max(165);
+    SendMessageW(st.lv, LVM_SETCOLUMNWIDTH, 10, last_w as isize);
 }

@@ -132,17 +132,18 @@ pub unsafe fn refresh_main_ui(hwnd: isize, st: &mut MainWinState) {
         } else { "-".into() };
         lv_set_sub(st.lv, i as i32, 4, &loc);
         lv_set_sub(st.lv, i as i32, 5, &format_wish_short(&a.nrb));
+        lv_set_sub(st.lv, i as i32, 6, if a.intrinsic.is_empty() { "-" } else { &a.intrinsic });
         let bag = format!("{} túi · {} ô{}", a.pouch_qty, a.free_slots, if a.in_game && a.free_slots < 7 { " (!)" } else { "" });
-        lv_set_sub(st.lv, i as i32, 6, &bag);
+        lv_set_sub(st.lv, i as i32, 7, &bag);
         let cd = format_cooldown(a.next_wish_at_ms);
         let prog = if cd.is_empty() {
             format!("{}/30 · T{}{}", a.daily_wishes, a.total_wishes, if a.wish6_done { " [U6]" } else { "" })
         } else {
             format!("{}/30 · hồi {}", a.daily_wishes, cd)
         };
-        lv_set_sub(st.lv, i as i32, 7, &prog);
-        lv_set_sub(st.lv, i as i32, 8, if a.has_proxy { &a.proxy_masked } else { "IP gốc" });
-        lv_set_sub(st.lv, i as i32, 9, &format_status_cell(a));
+        lv_set_sub(st.lv, i as i32, 8, &prog);
+        lv_set_sub(st.lv, i as i32, 9, if a.has_proxy { &a.proxy_masked } else { "IP gốc" });
+        lv_set_sub(st.lv, i as i32, 10, &format_status_cell(a));
     }
     SendMessageW(st.lv, WM_SETREDRAW, 1, 0);
     InvalidateRect(st.lv, std::ptr::null(), 0);

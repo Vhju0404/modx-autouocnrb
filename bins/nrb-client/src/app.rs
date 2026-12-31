@@ -189,18 +189,21 @@ impl ClientApp {
         let world = SharedWorld::load(&assets_dir);
         let bridge = ModBridge::new(world, opts.config.clone(), connect_io);
 
+        // Always pin canonical (host, port) from SSOT `ServerList` (`dragonsuper3.teamobi.com:17001` for Super 3)
+        // so empty per-PID RMS / NRlink3 index drift (17 vs 21) or dead `server_extra.php` IPs can NEVER hijack connect!
+        let resolved_sv = opts.config.get_server();
         let server_index = if opts.config.server_index >= 0 {
             Some(opts.config.server_index)
         } else {
             None
         };
-        let host_override = if !opts.config.custom_host.is_empty() {
-            Some(opts.config.custom_host.clone())
+        let host_override = if !resolved_sv.host.trim().is_empty() {
+            Some(resolved_sv.host.clone())
         } else {
             None
         };
-        let port_override = if opts.config.custom_port > 0 {
-            Some(opts.config.custom_port as i32)
+        let port_override = if resolved_sv.port > 0 {
+            Some(resolved_sv.port as i32)
         } else {
             None
         };

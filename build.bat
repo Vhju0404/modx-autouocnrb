@@ -26,6 +26,7 @@ if errorlevel 1 exit /b 1
 if not exist "game" mkdir "game"
 if not exist "data\shared" mkdir "data\shared"
 copy /Y "target\release\ModX_HTeam_AutoUocNRB.exe" "ModX_HTeam_AutoUocNRB.exe" >nul
+copy /Y "target\release\update.exe" "update.exe" >nul
 copy /Y "target\release\nro-nrb-swarm.exe" "game\nro-nrb-swarm.exe" >nul
 copy /Y "target\release\nro-nrb-client.exe" "game\nro-nrb-client.exe" >nul
 
@@ -46,7 +47,7 @@ if errorlevel 1 (
     echo [WARN] objdump not found on PATH; skipping DLL audit!
     exit /b 0
 )
-for %%F in ("ModX_HTeam_AutoUocNRB.exe" "game\nro-nrb-swarm.exe" "game\nro-nrb-client.exe") do (
+for %%F in ("ModX_HTeam_AutoUocNRB.exe" "update.exe" "game\nro-nrb-swarm.exe" "game\nro-nrb-client.exe") do (
     objdump -p %%F | findstr /I "api-ms-win- ProcessPrng bcryptprimitives WaitOnAddress" >nul
     if not errorlevel 1 (
         echo [ERROR] %%F contains non-Win2012R2 import!

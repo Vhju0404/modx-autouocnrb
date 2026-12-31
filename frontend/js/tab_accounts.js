@@ -76,6 +76,7 @@
                 <th>Tài Khoản · Nhân Vật</th>
                 <th>Server · Vị Trí</th>
                 <th>Điều Ước &amp; Mục Tiêu</th>
+                <th>Nội Tại Nhận Được</th>
                 <th>Túi [1958] · Ô Trống</th>
                 <th>Tiến Độ Ước</th>
                 <th>Proxy</th>
@@ -192,7 +193,7 @@
       if (S.accFilter === 'error' && !a.isError && a.status !== 'error') return false;
       if (S.accServerFilter !== 'all' && String(a.serverIndex) !== S.accServerFilter) return false;
       if (S.accSearch) {
-        const hay = `${a.username} ${a.charName} ${a.note} ${a.serverName} ${a.reason}`.toLowerCase();
+        const hay = `${a.username} ${a.charName} ${a.note} ${a.serverName} ${a.intrinsic || ''} ${a.reason}`.toLowerCase();
         if (!hay.includes(S.accSearch)) return false;
       }
       return true;
@@ -264,7 +265,7 @@
     const rows = getFilteredAccounts();
     const tbody = document.getElementById('accountsTbody');
     if (!rows.length) {
-      tbody.innerHTML = `<tr><td colspan="10"><div class="empty-box"><div class="empty-box-title">Chưa có tài khoản nào phù hợp</div>Bấm <b>+ Thêm Acc</b> hoặc <b>+ Nhập Nhiều</b> để bắt đầu cấu hình ước Ngọc Rồng Băng.</div></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="11"><div class="empty-box"><div class="empty-box-title">Chưa có tài khoản nào phù hợp</div>Bấm <b>+ Thêm Acc</b> hoặc <b>+ Nhập Nhiều</b> để bắt đầu cấu hình ước Ngọc Rồng Băng.</div></td></tr>`;
       return;
     }
 
@@ -277,7 +278,10 @@
       const subGoal = a.nrb && a.nrb.fixedZoneEnabled
         ? `Khu cứng ${a.nrb.fixedZone}`
         : (a.nrb && a.nrb.avoidBoss ? 'Khu vắng · Né Boss' : 'Khu ít người');
-      const liveExtra = a.intrinsic ? `NT: ${a.intrinsic}` : (a.note ? a.note : '');
+      const intrText = (a.intrinsic || '').trim();
+      const intrCell = intrText
+        ? `<span class="badge badge-sky" style="max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block" title="${U.esc(intrText)}">${U.esc(intrText)}</span>`
+        : '<span class="text-muted">—</span>';
 
       return `<tr class="${rowCls}">
         <td class="cb-col"><input type="checkbox" class="row-chk" data-id="${U.esc(a.id)}" ${S.selectedIds.has(a.id) ? 'checked' : ''} /></td>
@@ -297,9 +301,10 @@
         <td>
           <div class="cell-stack">
             <span class="badge badge-gold" style="width:fit-content">${U.esc(U.wishShort(a.nrb))}</span>
-            <span class="text-muted" style="font-size:11px">${U.esc(subGoal)}${liveExtra ? ' · ' + U.esc(liveExtra) : ''}</span>
+            <span class="text-muted" style="font-size:11px">${U.esc(subGoal)}${a.note ? ' · ' + U.esc(a.note) : ''}</span>
           </div>
         </td>
+        <td>${intrCell}</td>
         <td>
           <div class="cell-stack">
             <span class="mono">Túi: <b class="${a.pouchQty > 0 ? 'text-sky' : 'text-muted'}">${a.pouchQty}</b></span>
