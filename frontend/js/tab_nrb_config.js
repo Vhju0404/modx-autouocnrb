@@ -207,7 +207,7 @@
               <label class="switch"><input type="checkbox" id="cfgWish6" ${nrb.preferWish6 ? 'checked' : ''} /><span class="switch-slider"></span></label>
             </div>
             <div class="field" style="margin-top:4px">
-              <label>Giới hạn ước / phiên (0 = ước liên tục tới mục tiêu hoặc 30/30 ngày · hồi 5 phút/bộ)</label>
+              <label>Giới hạn ước / phiên (0 = mở không giới hạn, ước tới mục tiêu hoặc khi server báo hết lượt ngày · hồi 5 phút/bộ)</label>
               <input class="input" id="cfgLimit" type="number" min="0" max="999" value="${nrb.sessionWishLimit}" style="max-width:160px" />
             </div>
           </div>

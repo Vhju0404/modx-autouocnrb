@@ -21,7 +21,9 @@ pub const DEFAULT_DROP_IDS: [i16; 7] = [220, 221, 222, 223, 224, 225, 226];
 pub const HSD_OPTION_IDS: [i16; 5] = [93, 63, 64, 252, 264];
 
 pub const MIN_FREE_SLOTS_FOR_POUCH: usize = 7;
-pub const DAILY_MAX_WISHES: u32 = 30;
+/// Reference daily limit (raised from 30 -> 60/day on TeaMobi); FSM does NOT hard-block locally
+/// and defers to authoritative server `DailyLimit` notices so future game raises work automatically.
+pub const DAILY_MAX_WISHES: u32 = 60;
 pub const WISH_COOLDOWN_MS: i64 = 300_000;
 pub const WISH6_MIN_COUNT: u32 = 20;
 pub const WISH6_MIN_POWER: i64 = 60_000_000_000;

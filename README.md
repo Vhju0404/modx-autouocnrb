@@ -1,4 +1,4 @@
-# MOD X · H TEAM — Auto Ước Ngọc Rồng Băng v1.1.1
+# MOD X · H TEAM — Auto Ước Ngọc Rồng Băng v1.1.2
 
 Công cụ **Auto Ước Ngọc Rồng Băng (NRB)** viết lại **100% Thuần Rust** (0 Unity · 0 .NET · 0 WebView2 · 0 trình duyệt), chạy trực tiếp từ **Windows Server 2012 R2 → Windows 11**.
 
@@ -20,7 +20,7 @@ Công cụ **Auto Ước Ngọc Rồng Băng (NRB)** viết lại **100% Thuần
    - **ĐƯ 6 (tự ưu tiên):** Nhận `1.200 Hồng Ngọc` khi đủ `≥ 20 lần ước` và `≥ 60 tỷ Sức Mạnh`.
    - **ĐƯ 7:** Giảm `200 triệu Sức Mạnh` bản thân (yêu cầu `> 40 tỷ Sức Mạnh`, hỗ trợ đặt ngưỡng dừng theo tỉ SM).
 2. **Dọn Hành Trang 3 Lớp & Khóa Bảo Vệ:** Bán Uron → Cất Rương Nhà → Vứt theo danh sách ID; tự động bỏ qua Túi NRB `[1958]` và Ngọc 1–7★ `[925–931]`.
-3. **Vận Hành An Toàn 24/7 & Chống Lỗi Connect Super 3 Đổi IP:** Tự tra DNS tươi qua `1.1.1.1`/`8.8.8.8` (cache ngắn `<= 15s`, xóa cache tức thì khi lỗi & truyền thẳng IPv4 mới nhất qua Proxy, không dính cache DNS cũ của Proxy hay `server_extra.php` chết), Xmap về Đảo Kamê (`Map 5`), chọn khu vắng / khu cố định, né Boss chiến đấu, Anti-MKN 25s, giới hạn 30/30 bộ/ngày, Proxy HTTP/SOCKS5 fail-closed và mã hóa mật khẩu cục bộ AES-256-GCM.
+3. **Vận Hành An Toàn 24/7 & Chống Lỗi Connect Super 3 Đổi IP:** Tự tra DNS tươi qua `1.1.1.1`/`8.8.8.8` (cache ngắn `<= 15s`, xóa cache tức thì khi lỗi & truyền thẳng IPv4 mới nhất qua Proxy, không dính cache DNS cũ của Proxy hay `server_extra.php` chết), Xmap về Đảo Kamê (`Map 5`), chọn khu vắng / khu cố định, né Boss chiến đấu, Anti-MKN 25s, mở không giới hạn cục bộ (tự dừng chuẩn khi server báo hết lượt ngày — hỗ trợ 60+/ngày), Proxy HTTP/SOCKS5 fail-closed và mã hóa mật khẩu cục bộ AES-256-GCM.
 
 ## Hướng dẫn sử dụng nhanh
 1. Giải nén toàn bộ file `.zip` ra một thư mục riêng (ví dụ `C:\ModX_AutoUocNRB\`).

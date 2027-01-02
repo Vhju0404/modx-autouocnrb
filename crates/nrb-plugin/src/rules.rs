@@ -575,7 +575,7 @@ pub fn classify_server_notice(text: &str) -> ServerNoticeKind {
     if f.is_empty() {
         return ServerNoticeKind::None;
     }
-    if ((f.contains("3030") || f.contains("toida") || f.contains("hetluot"))
+    if ((f.contains("3030") || f.contains("6060") || f.contains("toida") || f.contains("hetluot"))
         && (f.contains("uoc") || f.contains("rong")))
         || f.contains("chodenngaymai")
         || (f.contains("ngaymai") && (f.contains("cho") || f.contains("quaylai") || f.contains("hetluot")))

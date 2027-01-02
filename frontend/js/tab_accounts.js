@@ -48,7 +48,7 @@
           <button class="btn btn-sm btn-sky" id="btnAddOneAcc" type="button">+ Thêm Acc</button>
           <button class="btn btn-sm btn-gold" id="btnImportAcc" type="button">+ Nhập Nhiều</button>
           <button class="btn btn-sm btn-secondary" id="btnClearWarnAll" type="button" title="Đưa các acc Báo Đỏ / Done về trạng thái sẵn sàng">Xóa Cờ</button>
-          <button class="btn btn-sm btn-secondary" id="btnResetDailyAll" type="button" title="Reset bộ đếm 30/30 ngày & cooldown">Reset Ngày</button>
+          <button class="btn btn-sm btn-secondary" id="btnResetDailyAll" type="button" title="Reset bộ đếm lượt ước trong ngày & cooldown">Reset Ngày</button>
         </div>
       </div>
 
@@ -135,7 +135,7 @@
     };
     document.getElementById('btnResetDailyAll').onclick = async () => {
       await API.resetDaily([]);
-      U.toast('Đã reset bộ đếm 30/30 ngày', 'ok');
+      U.toast('Đã reset bộ đếm lượt ước ngày', 'ok');
       W.NRB_APP.refreshNow();
     };
 
@@ -313,7 +313,7 @@
         </td>
         <td style="white-space:nowrap">
           <div class="cell-stack">
-            <span class="mono"><b>${a.dailyWishes}/30</b> <span class="text-muted">· tổng ${a.totalWishes}</span></span>
+            <span class="mono"><b>${a.dailyWishes}</b> hôm nay <span class="text-muted">· tổng ${a.totalWishes}</span></span>
             <div class="cell-inline">
               ${a.wish6Done ? '<span class="badge badge-purple">Ước 6 ✓</span>' : ''}
               ${cd ? `<span class="badge badge-orange mono">Hồi ${cd}</span>` : ''}

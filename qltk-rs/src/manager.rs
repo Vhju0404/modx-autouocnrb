@@ -314,7 +314,7 @@ impl AppManager {
             }
         }
         let _ = self.save_current();
-        self.push_log("[QLTK] Đã reset bộ đếm 30/30 & cooldown ngày".into());
+        self.push_log("[QLTK] Đã reset bộ đếm lượt ước ngày & cooldown".into());
     }
 
     fn collect_child_pids(&self) -> Vec<u32> {

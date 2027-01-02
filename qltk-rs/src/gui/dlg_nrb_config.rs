@@ -199,7 +199,7 @@ unsafe fn build_cfg_controls(hwnd: isize, c: &mut NrbCfgCtx) {
     c.chk_w6 = create_ctrl(hwnd, "BUTTON", "Ưu tiên chọn Điều ước 6 (1200 Hồng Ngọc — 1 lần/nick) ngay khi đủ >= 20 lần ước && >= 60 tỉ SM", BS_AUTOCHECKBOX | WS_TABSTOP, 0, 28, 114, 816, 22, 0, f);
     create_ctrl(hwnd, "STATIC", "Giới hạn ước:", SS_LEFT | crate::win32_gui::SS_NOPREFIX, 0, 28, 142, 100, 20, 0, fb);
     c.ed_limit = create_ctrl(hwnd, "EDIT", &nrb.session_wish_limit.to_string(), ES_NUMBER | WS_TABSTOP, WS_EX_CLIENTEDGE, 132, 139, 64, 23, 0, f);
-    create_ctrl(hwnd, "STATIC", "bộ / phiên này (nhập 0 = ước liên tục tới mục tiêu hoặc tối đa 30/30 bộ/ngày · hồi 5 phút/bộ)", SS_LEFT | crate::win32_gui::SS_NOPREFIX, 0, 204, 142, 636, 20, 0, f);
+    create_ctrl(hwnd, "STATIC", "bộ / phiên này (nhập 0 = mở không giới hạn, ước tới mục tiêu hoặc server báo hết lượt ngày · hồi 5p/bộ)", SS_LEFT | crate::win32_gui::SS_NOPREFIX, 0, 204, 142, 636, 20, 0, f);
     set_checked(c.chk_open, nrb.auto_open_pouch);
     set_checked(c.chk_drop, nrb.auto_drop_timed);
     set_checked(c.chk_w6, nrb.prefer_wish6);

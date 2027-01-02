@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::winhttp::http_request;
 
-pub const APP_VERSION: &str = "1.1.1";
+pub const APP_VERSION: &str = "1.1.2";
 pub const PORTAL_BOOTSTRAP_URL: &str = "https://antibug.online/api/bootstrap";
 pub const PORTAL_DIRECT_DL_URL: &str = "https://antibug.online/dl/auto-uoc-nrb";
 pub const GITHUB_LATEST_API_URL: &str =

@@ -152,6 +152,7 @@ struct CliArgs {
     version: String,
     relaunch: String,
     selftest: bool,
+    check_only: bool,
 }
 
 fn parse_args() -> CliArgs {
@@ -168,6 +169,7 @@ fn parse_args() -> CliArgs {
         version: String::new(),
         relaunch: "ModX_HTeam_AutoUocNRB.exe".to_string(),
         selftest: false,
+        check_only: false,
     };
     let mut i = 1usize;
     while i < args.len() {
@@ -197,6 +199,7 @@ fn parse_args() -> CliArgs {
                 out.relaunch = args[i].clone();
             }
             "--selftest" => out.selftest = true,
+            "--check-only" => out.check_only = true,
             _ => {}
         }
         i += 1;
@@ -384,6 +387,22 @@ fn main() {
         }
         println!("NRB_UPDATER_SELFTEST: PASS (winhttp_tls=ready, zip_deflate=miniz_oxide, data_guard=strict)");
         return;
+    }
+    if args.check_only {
+        #[cfg(windows)]
+        unsafe {
+            win32_ui::AttachConsole(0xFFFF_FFFF);
+        }
+        match http_dl::resolve_latest_download() {
+            Ok((tag, url)) => {
+                println!("NRB_UPDATER_CHECK: OK tag={} url={}", tag, url);
+                return;
+            }
+            Err(e) => {
+                eprintln!("NRB_UPDATER_CHECK: FAIL {}", e);
+                std::process::exit(1);
+            }
+        }
     }
 
     let prog = Arc::new(Mutex::new(SharedProgress {

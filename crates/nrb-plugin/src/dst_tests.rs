@@ -699,9 +699,14 @@ fn dst_wish2_waits_for_fresh_intrinsic_packet_before_completing_and_done() {
 #[test]
 fn dst_summon_wait_until_tomorrow_notice_finishes_done_immediately() {
     assert_eq!(classify_server_notice("Hãy chờ đến ngày mai"), ServerNoticeKind::DailyLimit);
+    assert_eq!(
+        classify_server_notice("Bạn đã ước tối đa 60/60 bộ hôm nay"),
+        ServerNoticeKind::DailyLimit
+    );
     let mut plugin = NrbWishPlugin::new();
     plugin.cfg.enabled = true;
     plugin.cfg.wish_mode = 2;
+    plugin.cfg.daily_wishes = 60;
     plugin.state = NrbState::SummonDragon;
 
     let mut st = make_ready_state(MAP_KAME, 11);
@@ -731,6 +736,36 @@ fn dst_summon_wait_until_tomorrow_notice_finishes_done_immediately() {
     };
     plugin.on_server_info(&mut ctx, "Hãy chờ đến ngày mai");
     assert_eq!(plugin.state, NrbState::Done);
-    assert_eq!(plugin.cfg.daily_wishes, 30);
+    assert_eq!(plugin.cfg.daily_wishes, 60, "must preserve real daily_wishes without clamping to 30");
     assert!(plugin.last_reason.contains("Hãy chờ đến ngày mai"));
+}
+
+#[test]
+fn dst_open_daily_limit_allows_above_30_and_60_until_server_notice() {
+    for count in [30u32, 45, 60, 75] {
+        let mut plugin = NrbWishPlugin::new_with_wall_origin(1_790_000_000_000);
+        plugin.cfg.enabled = true;
+        plugin.cfg.wish_mode = 3;
+        plugin.cfg.daily_wishes = count;
+        plugin.cfg.session_wish_limit = 0;
+
+        let mut st = make_ready_state(MAP_KAME, 0);
+        for (i, &id) in NRB_STAR_IDS.iter().enumerate() {
+            st.inventory.bag[i] = Some(make_item(id, 1, i as i8, &[]));
+        }
+        let mut gate = ActionGate::new();
+        let mut lease = ControlLease::new();
+        let mut nav = MockNav { busy: false, target: None };
+        let mut tx = TxQueue::new();
+
+        step_plugin(&mut plugin, &mut st, &mut gate, &mut lease, &mut nav, &mut tx, 5_000);
+        assert_eq!(plugin.state, NrbState::CheckGoal);
+        step_plugin(&mut plugin, &mut st, &mut gate, &mut lease, &mut nav, &mut tx, 5_100);
+        assert_eq!(
+            plugin.state,
+            NrbState::NavKame,
+            "daily_wishes={} must NOT be locally blocked before authoritative server notice",
+            count
+        );
+    }
 }

@@ -329,9 +329,9 @@ fn handle_nrb_progress(mgr: &Arc<AppManager>, val: &Value) {
                 if total > acc.nrb.total_wishes {
                     let is_intr_wish = last_wish_num == 2 || (last_wish_num == 0 && acc.nrb.wish_mode == 2);
                     let detail = if is_intr_wish && !live_intr.is_empty() {
-                        format!("Ước lượt #{} (ngày {}/30) · Nội tại: {}", total, daily, live_intr)
+                        format!("Ước lượt #{} (hôm nay: {}) · Nội tại: {}", total, daily, live_intr)
                     } else {
-                        format!("Ước lượt #{} (ngày {}/30)", total, daily)
+                        format!("Ước lượt #{} (hôm nay: {})", total, daily)
                     };
                     wish_incremented = Some(detail);
                 }

@@ -14,8 +14,8 @@ use serde_json::{Map, Value};
 use crate::bag_ops::BagOpsState;
 use crate::config::NrbConfig;
 use crate::constants::{
-    DAILY_MAX_WISHES, DONE_GRACE_MS, ITEM_NRB_POUCH, LEASE_NAME, LEASE_TTL_MS,
-    MIN_FREE_SLOTS_FOR_POUCH, WISH_COOLDOWN_MS,
+    DONE_GRACE_MS, ITEM_NRB_POUCH, LEASE_NAME, LEASE_TTL_MS, MIN_FREE_SLOTS_FOR_POUCH,
+    WISH_COOLDOWN_MS,
 };
 use crate::rules::{classify_server_notice, has_full_nrb_set, missing_nrb_star_count, ServerNoticeKind};
 
@@ -285,7 +285,6 @@ impl NrbWishPlugin {
         match classify_server_notice(text) {
             ServerNoticeKind::DailyLimit => {
                 if matches!(self.state, NrbState::SummonDragon | NrbState::SelectWish | NrbState::PostWishVerify | NrbState::OpenPouch) {
-                    self.cfg.daily_wishes = DAILY_MAX_WISHES;
                     self.finish_done(ctx, &format!("Server báo hết lượt ngày: {}", text));
                 }
             }
@@ -408,7 +407,7 @@ impl ModPlugin for NrbWishPlugin {
             }
             "/nrb status" => {
                 ctx.ipc.log(&format!(
-                    "[NRB] state={} wishes={}/{} daily={}/30 reason={}",
+                    "[NRB] state={} wishes={}/{} daily={} reason={}",
                     self.state.label(),
                     self.session_wishes,
                     self.cfg.session_wish_limit,

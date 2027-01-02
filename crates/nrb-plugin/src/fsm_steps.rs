@@ -7,8 +7,8 @@ use serde_json::{Map, Value};
 use crate::bag_ops::{step_clean_bag, step_drop_slot, CleanStepOutcome};
 use crate::config::WishMode;
 use crate::constants::{
-    DAILY_MAX_WISHES, ITEM_NRB_POUCH, LANDING_SETTLE_MS, MAP_KAME, NRB_1STAR_ID, WISH6_MIN_COUNT,
-    WISH6_MIN_POWER, WISH7_MIN_POWER, ZONE_RETRY_GAP_MS,
+    ITEM_NRB_POUCH, LANDING_SETTLE_MS, MAP_KAME, NRB_1STAR_ID, WISH6_MIN_COUNT, WISH6_MIN_POWER,
+    WISH7_MIN_POWER, ZONE_RETRY_GAP_MS,
 };
 use crate::fsm::{NrbState, NrbWishPlugin};
 use crate::rules::{
@@ -21,10 +21,8 @@ use crate::rules::{
 impl NrbWishPlugin {
     pub(crate) fn tick_check_goal(&mut self, ctx: &mut ModContext) {
         let now = ctx.now_ms;
-        if self.cfg.daily_wishes >= DAILY_MAX_WISHES {
-            self.finish_done(ctx, "Đạt giới hạn 30/30 bộ/ngày");
-            return;
-        }
+        // Open client-side daily cap (TeaMobi raised 30 -> 60+/day): defer to authoritative
+        // server `DailyLimit` notice rather than prematurely stopping on a local counter.
         if self.cfg.session_wish_limit > 0 && self.session_wishes >= self.cfg.session_wish_limit {
             self.finish_done(
                 ctx,
